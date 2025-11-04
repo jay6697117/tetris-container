@@ -129,9 +129,8 @@
       border-radius: 14px;
       border: 1px solid rgba(255,255,255,0.12);
       overflow: hidden;
-      /* 保持 1:2 比例，避免裁剪 */
-      aspect-ratio: 1 / 2;
-      min-height: 360px;
+      height: 100%;
+      min-height: 320px;
     }
 
     canvas { display: block; }
@@ -165,6 +164,8 @@
       font-size: 12px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.6);
       pointer-events: none;
     }
+    @keyframes btn-shake-x { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+    .btn-shake { animation: btn-shake-x 0.25s ease; }
     @keyframes pulse {
       0% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255,255,255,0)); }
       50% { transform: scale(1.02); filter: drop-shadow(0 0 6px rgba(255,255,255,0.35)); }
@@ -220,6 +221,12 @@
     }
     .ach { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 8px; font-size: 12px; }
     .ach.locked { opacity: 0.5; }
+
+    /* 技能区域按钮拉伸占满一行 */
+    #skills { display: flex; gap: 10px; width: 100%; }
+    #skills .ctrl-btn { flex: 1 1 0; height: 40px; position: relative; }
+    .skill-btn.disabled { opacity: 0.7; }
+    .skill-btn.disabled .cd { opacity: 1; color: #fff; }
     .lb { max-height: 200px; overflow: auto; padding-right: 4px; display: grid; gap: 6px; }
     .lb-item { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: center; background: rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 6px 8px; font-size: 12px; }
     .lb-rank { text-align: center; font-weight: 700; color: var(--accent); }
@@ -1571,7 +1578,7 @@
     /** 技能尝试 */
     trySkill(kind) {
       const cdRem = this.skillCooldown[kind] || 0; if (cdRem > 0) return;
-      if (this.energy <= 0) return;
+      if (this.energy <= 0) { this._skillInsufficientFeedback(kind); return; }
       if (kind === 'timestop') {
         this.timeStop = 3; // 3秒
         this.skillCooldown[kind] = 3; this.energy--; AudioSys.sfxSkill();
@@ -1601,6 +1608,12 @@
         this.effects.addLaserScan(ypx);
         this.skillCooldown[kind] = 3; this.energy--; AudioSys.sfxSkill();
       }
+    }
+    _skillInsufficientFeedback(kind) {
+      const btn = document.querySelector(`[data-skill="${kind}"]`);
+      if (btn) { btn.classList.remove('btn-shake'); void btn.offsetWidth; btn.classList.add('btn-shake'); }
+      Toaster.show('能量不足', '释放技能需要能量');
+      if (navigator.vibrate) { try { navigator.vibrate(80); } catch(e){} }
     }
 
     /** 计分：根据消行数与连击 */
@@ -1711,7 +1724,7 @@
         const cd = Math.max(0, this.skillCooldown[kind]||0);
         const needEnergy = this.energy <= 0;
         btn.classList.toggle('disabled', cd>0 || needEnergy);
-        const cdSpan = btn.querySelector('.cd'); if (cdSpan) cdSpan.textContent = cd>0 ? cd.toFixed(1)+'s' : (needEnergy? '能量不足' : '');
+        const cdSpan = btn.querySelector('.cd'); if (cdSpan) cdSpan.textContent = cd>0 ? cd.toFixed(1)+'s' : '';
       }
     }
 
