@@ -812,7 +812,15 @@
         this._fadeT = Math.min(this._fadeDur, this._fadeT + dt);
         const k = this._fadeT / this._fadeDur;
         this.bgmMix = lerp(this.bgmMix, this._fadeTarget, k);
-        if (Math.abs(this.bgmMix - this._fadeTarget) < 0.02) { this.bgmMix = this._fadeTarget; this._fadeDur = 0; this._fadeT = 0; if (this._pendingMode) { this._applyModeNow(this._pendingMode); this._pendingMode = null; this.fadeTo(1, Settings.bgmFadeSec/2); } }
+        if (Math.abs(this.bgmMix - this._fadeTarget) < 0.02) {
+          this.bgmMix = this._fadeTarget; this._fadeDur = 0; this._fadeT = 0;
+          if (this._pendingMode) {
+            // 实际应用模式切换：使用 setMode 即可
+            this.setMode(this._pendingMode);
+            this._pendingMode = null;
+            this.fadeTo(1, Settings.bgmFadeSec/2);
+          }
+        }
       }
       if (!this.enabledBGM) return;
       this.seqTimer += dt;
@@ -1647,8 +1655,22 @@
     hardResetForMode() {
       try { StorageManager.del(STORAGE_KEYS.save); } catch(e){}
       const cont = document.getElementById('btn-continue'); if (cont) cont.style.display='none';
-      this.gameOver = false; this.timeStop = 0; this.combo = 0;
+      // 确保游戏状态为活跃
+      this.paused = false;
+      this.gameOver = false;
+      this.timeStop = 0;
+      this.combo = 0;
+      this._skillUseCount = 0;
+      // 清理输入状态
+      if (this.input) {
+        this.input.keys = {};
+        this.softDrop = false;
+      }
+      // 重置游戏
       this.restart();
+      // 强制更新界面
+      this.updateHUD();
+      this.render();
       this.refreshLeaderboardUI();
     }
 
