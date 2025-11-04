@@ -95,6 +95,12 @@
       box-sizing: border-box;
     }
 
+    /* 左右栏在内容过长时可滚动，避免超出页面高度 */
+    #left-panel, #right-panel {
+      overflow: auto;
+      min-height: 0; /* 允许在grid中收缩以启用内部滚动 */
+    }
+
     .panel h2 {
       margin: 6px 0 10px;
       font-weight: 700;
@@ -1577,7 +1583,7 @@
 
     /** 技能尝试 */
     trySkill(kind) {
-      const cdRem = this.skillCooldown[kind] || 0; if (cdRem > 0) return;
+      const cdRem = this.skillCooldown[kind] || 0; if (cdRem > 0) { this._skillCooldownFeedback(kind, cdRem); return; }
       if (this.energy <= 0) { this._skillInsufficientFeedback(kind); return; }
       if (kind === 'timestop') {
         this.timeStop = 3; // 3秒
@@ -1614,6 +1620,12 @@
       if (btn) { btn.classList.remove('btn-shake'); void btn.offsetWidth; btn.classList.add('btn-shake'); }
       Toaster.show('能量不足', '释放技能需要能量');
       if (navigator.vibrate) { try { navigator.vibrate(80); } catch(e){} }
+    }
+    _skillCooldownFeedback(kind, cd) {
+      const btn = document.querySelector(`[data-skill="${kind}"]`);
+      if (btn) { btn.classList.remove('btn-shake'); void btn.offsetWidth; btn.classList.add('btn-shake'); }
+      Toaster.show('冷却中', `${cd.toFixed(1)} 秒后可用`);
+      if (navigator.vibrate) { try { navigator.vibrate(40); } catch(e){} }
     }
 
     /** 计分：根据消行数与连击 */
@@ -1723,7 +1735,9 @@
         const kind = btn.getAttribute('data-skill');
         const cd = Math.max(0, this.skillCooldown[kind]||0);
         const needEnergy = this.energy <= 0;
-        btn.classList.toggle('disabled', cd>0 || needEnergy);
+        const ready = (cd<=0 && !needEnergy);
+        btn.classList.toggle('disabled', !ready);
+        btn.classList.toggle('ready', ready);
         const cdSpan = btn.querySelector('.cd'); if (cdSpan) cdSpan.textContent = cd>0 ? cd.toFixed(1)+'s' : '';
       }
     }
