@@ -1,0 +1,1981 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>高品质俄罗斯方块 - 单文件版</title>
+  <style>
+    /*
+     * 样式说明（中文）：
+     * - 采用玻璃拟态与渐变背景，提供三套主题（neon/sakura/cyber），通过 body 的 class 切换。
+     * - 使用 CSS 变量管理配色与发光强度。
+     * - 响应式布局：左侧信息面板，中间主画布，右侧控制与设置；在窄屏时垂直堆叠。
+     */
+
+    :root {
+      --bg-grad-1: #0f2027;
+      --bg-grad-2: #203a43;
+      --bg-grad-3: #2c5364;
+      --glass-bg: rgba(255, 255, 255, 0.12);
+      --glass-stroke: rgba(255, 255, 255, 0.25);
+      --text: #e9f1f7;
+      --muted: #b4c2cc;
+      --accent: #9b5cff;
+      --good: #40d2a4;
+      --warn: #ffd166;
+      --bad: #ff6b6b;
+      --shadow: rgba(0,0,0,0.25);
+      --glow: 0 0 16px rgba(155, 92, 255, 0.55);
+      --tile-glow: 0 0 12px rgba(255,255,255,0.35);
+      --panel-radius: 16px;
+      --glass-blur: 12px;
+    }
+
+    /* Neon 主题 */
+    body.theme-neon {
+      --bg-grad-1: #0f0c29;
+      --bg-grad-2: #302b63;
+      --bg-grad-3: #24243e;
+      --accent: #00e5ff;
+      --glow: 0 0 18px rgba(0, 229, 255, 0.6);
+    }
+    /* Sakura 主题 */
+    body.theme-sakura {
+      --bg-grad-1: #ffafbd;
+      --bg-grad-2: #ffc3a0;
+      --bg-grad-3: #ffdde1;
+      --accent: #ff6aa2;
+      --text: #33272a;
+      --muted: #6b5e62;
+      --glass-bg: rgba(255, 255, 255, 0.28);
+      --glow: 0 0 16px rgba(255, 106, 162, 0.5);
+    }
+    /* Cyber 主题 */
+    body.theme-cyber {
+      --bg-grad-1: #0a0f0d;
+      --bg-grad-2: #152a2e;
+      --bg-grad-3: #06141b;
+      --accent: #00ff85;
+      --text: #eafff5;
+      --glow: 0 0 20px rgba(0, 255, 133, 0.45);
+      --glass-bg: rgba(10, 15, 13, 0.35);
+      --glass-stroke: rgba(255,255,255,0.15);
+    }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: linear-gradient(135deg, var(--bg-grad-1), var(--bg-grad-2), var(--bg-grad-3));
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: 300px 1fr 320px;
+      grid-template-rows: 100%;
+      gap: 16px;
+      padding: 16px;
+      box-sizing: border-box;
+    }
+
+    .panel {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-stroke);
+      border-radius: var(--panel-radius);
+      backdrop-filter: blur(var(--glass-blur));
+      -webkit-backdrop-filter: blur(var(--glass-blur));
+      box-shadow: 0 10px 30px var(--shadow), var(--glow);
+      padding: 14px;
+      box-sizing: border-box;
+    }
+
+    .panel h2 {
+      margin: 6px 0 10px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      font-size: 14px;
+    }
+
+    .stat {
+      background: rgba(255,255,255,0.07);
+      border-radius: 10px;
+      padding: 8px 10px;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    .game-panel {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 10px;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      display: grid;
+      place-items: center;
+      background: rgba(0,0,0,0.15);
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.12);
+      overflow: hidden;
+      /* 保持 1:2 比例，避免裁剪 */
+      aspect-ratio: 1 / 2;
+      min-height: 360px;
+    }
+
+    canvas { display: block; }
+
+    .overlays {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+    }
+
+    .overlay-badge {
+      background: rgba(0,0,0,0.45);
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.2);
+      font-weight: 700;
+      letter-spacing: 1px;
+      pointer-events: none;
+    }
+
+    /* 背景粒子画布 */
+    #bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+
+    /* 技能按钮状态与倒计时 */
+    .skill-btn { position: relative; }
+    .skill-btn.disabled { opacity: 0.5; }
+    .skill-btn .cd {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      font-size: 12px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+      pointer-events: none;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255,255,255,0)); }
+      50% { transform: scale(1.02); filter: drop-shadow(0 0 6px rgba(255,255,255,0.35)); }
+      100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255,255,255,0)); }
+    }
+    .pulse { animation: pulse 1.2s ease-in-out infinite; }
+
+    /* 教程覆盖层 */
+    .tutorial-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 20; display: none; align-items: center; justify-content: center; }
+    .tutorial-card {
+      width: min(560px, 92vw); background: var(--glass-bg); border: 1px solid var(--glass-stroke);
+      border-radius: 16px; backdrop-filter: blur(var(--glass-blur)); padding: 16px; color: var(--text);
+      box-shadow: 0 10px 30px var(--shadow), var(--glow);
+    }
+    .tutorial-card h3 { margin: 6px 0 8px; }
+    .tutorial-actions { display: flex; gap: 10px; justify-content: flex-end; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .ctrl-btn {
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 12px;
+      padding: 10px 12px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: transform .05s ease, background .2s ease;
+    }
+    .ctrl-btn:active { transform: scale(0.98); background: rgba(255,255,255,0.12); }
+
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; }
+    .row label { font-size: 13px; color: var(--muted); }
+    .row select, .row input[type="range"], .row input[type="number"] {
+      width: 100%;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 6px 8px;
+      box-sizing: border-box;
+    }
+
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.12); font-size: 12px; border: 1px solid rgba(255,255,255,0.2); }
+
+    .achievements {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      max-height: 200px; overflow: auto; padding-right: 4px;
+    }
+    .ach { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 8px; font-size: 12px; }
+    .ach.locked { opacity: 0.5; }
+    .lb { max-height: 200px; overflow: auto; padding-right: 4px; display: grid; gap: 6px; }
+    .lb-item { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: center; background: rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 6px 8px; font-size: 12px; }
+    .lb-rank { text-align: center; font-weight: 700; color: var(--accent); }
+    .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .key-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 6px 8px; }
+    .key-item .label { font-size: 12px; color: var(--muted); }
+    .key-item .bind { font-size: 12px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.2); cursor: pointer; }
+
+    /* 移动端屏幕控件 */
+    .mobile-controls {
+      position: fixed; left: 0; right: 0; bottom: 8px; display: none;
+      padding: 0 8px; box-sizing: border-box; z-index: 10;
+    }
+    .mobile-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+    .m-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.25); color: var(--text); padding: 12px 4px; border-radius: 12px; text-align: center; font-weight: 700; }
+
+    /* Toast 提示与 FPS 面板 */
+    #toasts { position: fixed; right: 14px; top: 14px; z-index: 30; display: grid; gap: 8px; }
+    .toast { background: rgba(0,0,0,0.6); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 8px 10px; min-width: 180px; box-shadow: 0 10px 30px var(--shadow); }
+    .toast b { display: block; margin-bottom: 4px; }
+    .toast .act { margin-top: 6px; display: inline-block; padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,0.15); border:1px solid rgba(255,255,255,0.2); cursor: pointer; }
+    #fps { position: fixed; right: 14px; top: 14px; transform: translateY(0); z-index: 25; background: rgba(0,0,0,0.45); color: #fff; border:1px solid rgba(255,255,255,0.2); border-radius: 8px; padding: 4px 8px; font-size: 12px; display: none; }
+
+    /* 小屏布局 */
+    @media (max-width: 1100px) {
+      .app { grid-template-columns: 1fr; grid-template-rows: auto auto auto; overflow-y: auto; }
+      body { overflow: auto; }
+      .mobile-controls { display: block; }
+    }
+  </style>
+</head>
+<body class="theme-neon">
+  <canvas id="bg"></canvas>
+  <div class="app">
+    <!-- 左侧信息面板 -->
+    <div class="panel" id="left-panel">
+      <h2>信息</h2>
+      <div class="stats" id="stats">
+        <div class="stat"><div>分数</div><div id="stat-score">0</div></div>
+        <div class="stat"><div>等级</div><div id="stat-level">1</div></div>
+        <div class="stat"><div>消行</div><div id="stat-lines">0</div></div>
+        <div class="stat"><div>时间</div><div id="stat-time">00:00</div></div>
+        <div class="stat"><div>连击</div><div id="stat-combo">0</div></div>
+        <div class="stat"><div>能量</div><div id="stat-energy">0</div></div>
+      </div>
+
+      <div class="row"><span class="tag">预览</span><span class="tag" id="mode-badge">经典</span></div>
+      <div class="row" style="gap:12px">
+        <div style="flex:1; display:grid; place-items:center; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15); border-radius:12px; padding:8px;">
+          <canvas id="next1" width="120" height="120"></canvas>
+        </div>
+        <div style="flex:1; display:grid; place-items:center; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15); border-radius:12px; padding:8px;">
+          <canvas id="next2" width="120" height="120"></canvas>
+        </div>
+      </div>
+      <div class="row"><span class="tag">暂存 HOLD</span></div>
+      <div class="row" style="gap:12px">
+        <div style="flex:1; display:grid; place-items:center; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15); border-radius:12px; padding:8px;">
+          <canvas id="hold" width="120" height="120"></canvas>
+        </div>
+      </div>
+
+      <div class="row"><span class="tag">技能</span></div>
+      <div class="row" id="skills">
+        <button class="ctrl-btn skill-btn" data-skill="bomb">炸弹(1)<span class="cd"></span></button>
+        <button class="ctrl-btn skill-btn" data-skill="laser">激光(2)<span class="cd"></span></button>
+      </div>
+      <div class="row">
+        <button class="ctrl-btn skill-btn" data-skill="timestop" style="width:100%">时间暂停(3)<span class="cd"></span></button>
+      </div>
+
+      <div class="row"><span class="tag">操作提示</span></div>
+      <div style="font-size:12px; line-height:1.6; color:var(--muted)">
+        左右移动：A/D；软降：S；硬降：空格；旋转：Z/W（W为顺时针）；180°：V；暂存：Shift 或 C；技能：1/2/3；暂停：P 或 Esc。
+      </div>
+    </div>
+
+    <!-- 中间游戏面板 -->
+    <div class="panel game-panel" id="center-panel">
+      <div class="row" style="align-items:center">
+        <h2 style="margin:0">俄罗斯方块</h2>
+        <div style="flex:1"></div>
+        <button class="ctrl-btn" id="btn-pause">暂停</button>
+        <button class="ctrl-btn" id="btn-restart">重开</button>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="game" width="360" height="720" style="width:100%; height:100%"></canvas>
+        <div class="overlays">
+          <div id="overlay-text" class="overlay-badge" style="display:none">PAUSED</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="ctrl-btn" id="btn-continue" style="display:none">继续存档</button>
+        <button class="ctrl-btn" id="btn-tutorial">教程</button>
+        <button class="ctrl-btn" id="btn-save">保存</button>
+        <button class="ctrl-btn" id="btn-clear-save">清存档</button>
+      </div>
+    </div>
+
+    <!-- 右侧设置和成就 -->
+    <div class="panel" id="right-panel">
+      <h2>设置</h2>
+      <div class="row">
+        <label>主题</label>
+        <select id="sel-theme">
+          <option value="neon">Neon</option>
+          <option value="sakura">Sakura</option>
+          <option value="cyber">Cyber</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>模式</label>
+        <select id="sel-mode">
+          <option value="classic">经典</option>
+          <option value="timed">限时(180秒)</option>
+          <option value="challenge">挑战</option>
+          <option value="zen">禅</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>特效强度</label>
+        <select id="sel-vfx">
+          <option value="low">低</option>
+          <option value="medium" selected>中</option>
+          <option value="high">高</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>背景粒子</label>
+        <select id="sel-bg">
+          <option value="off">关</option>
+          <option value="low">低</option>
+          <option value="medium" selected>中</option>
+          <option value="high">高</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>触控灵敏度</label>
+        <select id="sel-touch">
+          <option value="low">低</option>
+          <option value="medium" selected>中</option>
+          <option value="high">高</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>低电量模式</label>
+        <input id="chk-lowpower" type="checkbox" />
+      </div>
+      <div class="row">
+        <label>显示FPS</label>
+        <input id="chk-fps" type="checkbox" />
+      </div>
+      <div class="row">
+        <label>幽灵方块</label>
+        <input id="chk-ghost" type="checkbox" checked />
+      </div>
+      <div class="row">
+        <label>网格线</label>
+        <input id="chk-grid" type="checkbox" />
+      </div>
+      <div class="row">
+        <label>震屏强度</label>
+        <input id="range-shake" type="range" min="0" max="1" step="0.05" value="1" />
+      </div>
+
+      <h2>键位自定义</h2>
+      <div id="keymap" class="keys"></div>
+      <div class="row"><button class="ctrl-btn" id="btn-reset-keys" style="width:100%">恢复默认键位</button></div>
+      <div class="row">
+        <label>音效音量</label>
+        <input id="range-sfx" type="range" min="0" max="1" step="0.01" value="0.7" />
+      </div>
+      <div class="row">
+        <label>音乐音量</label>
+        <input id="range-bgm" type="range" min="0" max="1" step="0.01" value="0.3" />
+      </div>
+      <div class="row">
+        <label>难度（重力基线ms）</label>
+        <input id="num-gravity" type="number" min="100" max="1500" step="50" value="1000" />
+      </div>
+      <div class="row">
+        <button class="ctrl-btn" id="btn-mute">静音切换</button>
+        <button class="ctrl-btn" id="btn-bgm">BGM开/关</button>
+      </div>
+
+      <h2>成就</h2>
+      <div class="achievements" id="ach-list"></div>
+
+      <h2>历史记录</h2>
+      <div class="stats" id="records">
+        <div class="stat"><div>最高分</div><div id="rec-best-score">0</div></div>
+        <div class="stat"><div>最佳等级</div><div id="rec-best-level">1</div></div>
+        <div class="stat"><div>总时长</div><div id="rec-total-time">00:00</div></div>
+        <div class="stat"><div>最快四消</div><div id="rec-tetris-speed">-</div></div>
+      </div>
+      <h2>排行榜（当前模式）</h2>
+      <div class="lb" id="leaderboard"></div>
+      <div class="row">
+        <button class="ctrl-btn" id="btn-export-lb" style="width:100%">导出榜单(JSON)</button>
+      </div>
+      <div class="row">
+        <button class="ctrl-btn" id="btn-export" style="width:100%">导出数据(JSON)</button>
+      </div>
+      <div class="row">
+        <button class="ctrl-btn" id="btn-import" style="width:100%">导入数据(JSON)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 移动端屏幕控件 -->
+  <div class="mobile-controls">
+    <div class="mobile-row">
+      <div class="m-btn" data-touch="left">←</div>
+      <div class="m-btn" data-touch="right">→</div>
+      <div class="m-btn" data-touch="rot-l">Z</div>
+      <div class="m-btn" data-touch="rot-r">X</div>
+      <div class="m-btn" data-touch="rot-180">180°</div>
+      <div class="m-btn" data-touch="soft">↓</div>
+      <div class="m-btn" data-touch="hard">⤓</div>
+    </div>
+    <div class="mobile-row" style="margin-top:8px">
+      <div class="m-btn" data-touch="hold">HOLD</div>
+      <div class="m-btn" data-touch="skill1">炸弹</div>
+      <div class="m-btn" data-touch="skill2">激光</div>
+      <div class="m-btn" data-touch="skill3">停时</div>
+      <div class="m-btn" data-touch="pause">暂停</div>
+      <div class="m-btn" data-touch="restart">重开</div>
+    </div>
+  </div>
+
+  <!-- 教程覆盖层 -->
+  <div class="tutorial-overlay" id="tutorial">
+    <div class="tutorial-card">
+      <h3 id="tut-title">欢迎进入俄罗斯方块</h3>
+      <div id="tut-body" style="font-size:14px; line-height:1.7; color:var(--muted)"></div>
+      <div class="tutorial-actions">
+        <button class="ctrl-btn" id="tut-skip">跳过</button>
+        <button class="ctrl-btn" id="tut-next">下一步</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="file-import" accept="application/json" style="display:none" />
+  <input type="file" id="file-import-keys" accept="application/json" style="display:none" />
+  <input type="file" id="file-import-lb" accept="application/json" style="display:none" />
+  <div id="toasts"></div>
+  <div id="fps">FPS: 60</div>
+
+  <script>
+  "use strict";
+  // 单文件 JS 实现高质量俄罗斯方块
+  // 说明：
+  // - 尽量采用面向对象与模块化组织，所有关键函数都含中文注释。
+  // - 兼容 PC 与移动端，使用 Canvas 2D 渲染，具备音效与 BGM。
+  // - 支持主题切换、设置、存档、成就、四种模式、三种技能、特效与震屏。
+
+  /********************* 工具函数区 *************************/
+  /** 获取高精度时间戳（毫秒） */
+  const now = () => performance.now();
+  /** 限制数值范围 */
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  /** 线性插值 */
+  const lerp = (a, b, t) => a + (b - a) * t;
+  /** 随机整数 [min, max] */
+  const randint = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+  /** 深拷贝（仅用于简单对象/数组） */
+  const deepCopy = (o) => JSON.parse(JSON.stringify(o));
+
+  /**
+   * 时间格式化
+   * @param {number} seconds 秒
+   */
+  function formatTime(seconds) {
+    seconds = Math.max(0, Math.floor(seconds));
+    const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const s = String(seconds % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  /********************* 常量与数据 *************************/
+  const VERSION = '1.0.0';
+  const STORAGE_KEYS = {
+    settings: 'tetris_settings_v1',
+    records: 'tetris_records_v1',
+    save: 'tetris_save_v1',
+    achievements: 'tetris_ach_v1',
+    leaderboards: 'tetris_lb_v1'
+  };
+
+  // 棋盘尺寸：可见20行 + 2隐藏行
+  const COLS = 10;
+  const VISIBLE_ROWS = 20;
+  const ROWS = 22;
+
+  // 旋转系统：SRS 踢墙表
+  const SRS_KICKS = {
+    // 通用: J, L, S, Z, T
+    JLSTZ: {
+      0: { 1: [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]], 3: [[0,0],[1,0],[1,1],[0,-2],[1,-2]] },
+      1: { 2: [[0,0],[1,0],[1,-1],[0,2],[1,2]], 0: [[0,0],[1,0],[1,-1],[0,2],[1,2]] },
+      2: { 3: [[0,0],[1,0],[1,1],[0,-2],[1,-2]], 1: [[0,0],[-1,0],[-1,1],[0,-2],[-1,-2]] },
+      3: { 0: [[0,0],[-1,0],[-1,-1],[0,2],[-1,2]], 2: [[0,0],[-1,0],[-1,-1],[0,2],[-1,2]] }
+    },
+    // I 方块特例
+    I: {
+      0: { 1: [[0,0],[-2,0],[1,0],[-2,-1],[1,2]], 3: [[0,0],[-1,0],[2,0],[-1,2],[2,-1]] },
+      1: { 2: [[0,0],[-1,0],[2,0],[-1,2],[2,-1]], 0: [[0,0],[2,0],[-1,0],[2,1],[-1,-2]] },
+      2: { 3: [[0,0],[2,0],[-1,0],[2,1],[-1,-2]], 1: [[0,0],[1,0],[-2,0],[1,-2],[-2,1]] },
+      3: { 0: [[0,0],[1,0],[-2,0],[1,-2],[-2,1]], 2: [[0,0],[-2,0],[1,0],[-2,-1],[1,2]] }
+    }
+  };
+
+  // 7种方块定义（形状使用 4x4 矩阵，旋转前置定义）
+  const TETROMINOES = {
+    I: [
+      [ [0,0,0,0], [1,1,1,1], [0,0,0,0], [0,0,0,0] ],
+      [ [0,0,1,0], [0,0,1,0], [0,0,1,0], [0,0,1,0] ],
+      [ [0,0,0,0], [0,0,0,0], [1,1,1,1], [0,0,0,0] ],
+      [ [0,1,0,0], [0,1,0,0], [0,1,0,0], [0,1,0,0] ]
+    ],
+    O: [
+      [ [0,1,1,0], [0,1,1,0], [0,0,0,0], [0,0,0,0] ],
+      [ [0,1,1,0], [0,1,1,0], [0,0,0,0], [0,0,0,0] ],
+      [ [0,1,1,0], [0,1,1,0], [0,0,0,0], [0,0,0,0] ],
+      [ [0,1,1,0], [0,1,1,0], [0,0,0,0], [0,0,0,0] ]
+    ],
+    T: [
+      [ [0,1,0,0], [1,1,1,0], [0,0,0,0], [0,0,0,0] ],
+      [ [0,1,0,0], [0,1,1,0], [0,1,0,0], [0,0,0,0] ],
+      [ [0,0,0,0], [1,1,1,0], [0,1,0,0], [0,0,0,0] ],
+      [ [0,1,0,0], [1,1,0,0], [0,1,0,0], [0,0,0,0] ]
+    ],
+    S: [
+      [ [0,1,1,0], [1,1,0,0], [0,0,0,0], [0,0,0,0] ],
+      [ [0,1,0,0], [0,1,1,0], [0,0,1,0], [0,0,0,0] ],
+      [ [0,0,0,0], [0,1,1,0], [1,1,0,0], [0,0,0,0] ],
+      [ [1,0,0,0], [1,1,0,0], [0,1,0,0], [0,0,0,0] ]
+    ],
+    Z: [
+      [ [1,1,0,0], [0,1,1,0], [0,0,0,0], [0,0,0,0] ],
+      [ [0,0,1,0], [0,1,1,0], [0,1,0,0], [0,0,0,0] ],
+      [ [0,0,0,0], [1,1,0,0], [0,1,1,0], [0,0,0,0] ],
+      [ [0,1,0,0], [1,1,0,0], [1,0,0,0], [0,0,0,0] ]
+    ],
+    J: [
+      [ [1,0,0,0], [1,1,1,0], [0,0,0,0], [0,0,0,0] ],
+      [ [0,1,1,0], [0,1,0,0], [0,1,0,0], [0,0,0,0] ],
+      [ [0,0,0,0], [1,1,1,0], [0,0,1,0], [0,0,0,0] ],
+      [ [0,1,0,0], [0,1,0,0], [1,1,0,0], [0,0,0,0] ]
+    ],
+    L: [
+      [ [0,0,1,0], [1,1,1,0], [0,0,0,0], [0,0,0,0] ],
+      [ [0,1,0,0], [0,1,0,0], [0,1,1,0], [0,0,0,0] ],
+      [ [0,0,0,0], [1,1,1,0], [1,0,0,0], [0,0,0,0] ],
+      [ [1,1,0,0], [0,1,0,0], [0,1,0,0], [0,0,0,0] ]
+    ]
+  };
+
+  // 方块配色（按主题可调整）
+  const BASE_COLORS = {
+    I: '#00e5ff', O: '#ffd166', T: '#b388ff', S: '#40d2a4', Z: '#ff6b6b', J: '#82aaff', L: '#ff8a65'
+  };
+
+  /********************* 存储管理 *************************/
+  class StorageManager {
+    /**
+     * 读取 JSON 数据
+     */
+    static get(key, def = null) {
+      try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch (e) { console.warn('存储读取失败', e); return def; }
+    }
+    /** 保存 JSON 数据 */
+    static set(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { console.warn('存储写入失败', e); } }
+    /** 删除键 */
+    static del(key) { try { localStorage.removeItem(key); } catch (e) {} }
+  }
+
+  /********************* 音频管理 *************************/
+  class AudioManager {
+    /**
+     * WebAudio 音频引擎：
+     * - 提供音效播放与简易BGM序列
+     * - 支持独立音量、静音与开关
+     */
+    constructor() {
+      this.ctx = null;
+      this.master = null;
+      this.gainSFX = null;
+      this.gainBGM = null;
+      this.enabledBGM = true;
+      this.muted = false;
+      this.seqTimer = 0;
+      this.seqPos = 0;
+      this.seqInterval = 0.35; // BGM 节拍（秒）
+      this.sequence = this._seqClassic();
+      this.bgmMix = 1; this._fadeTarget = 1; this._fadeDur = 0; this._fadeT = 0; this._pendingMode = null;
+    }
+
+    /** 初始化音频上下文（需用户首次交互） */
+    initIfNeeded() {
+      if (this.ctx) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) { console.warn('浏览器不支持WebAudio'); return; }
+      this.ctx = new AudioCtx();
+      this.master = this.ctx.createGain(); this.master.gain.value = 1; this.master.connect(this.ctx.destination);
+      this.gainSFX = this.ctx.createGain(); this.gainSFX.gain.value = Settings.sfxVolume; this.gainSFX.connect(this.master);
+      this.gainBGM = this.ctx.createGain(); this.gainBGM.gain.value = Settings.bgmVolume; this.gainBGM.connect(this.master);
+    }
+
+    /** 设置音量 */
+    setVolumes(sfx, bgm) { if (!this.ctx) return; this.gainSFX.gain.value = sfx; this.gainBGM.gain.value = bgm; }
+    /** 静音切换 */
+    toggleMute() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : 1; }
+    /** BGM 开关 */
+    toggleBGM() { this.enabledBGM = !this.enabledBGM; }
+
+    /**
+     * 播放简易音效
+     * @param {number} freq 频率
+     * @param {number} dur 持续秒
+     * @param {string} type 波形
+     * @param {number} vol 音量倍率
+     */
+    beep(freq, dur=0.08, type='sine', vol=1) {
+      if (!this.ctx) return; if (this.muted) return;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.value = 0.001;
+      o.connect(g); g.connect(this.gainSFX);
+      o.start();
+      const t = this.ctx.currentTime;
+      g.gain.exponentialRampToValueAtTime(0.2*vol, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.stop(t + dur + 0.02);
+    }
+
+    // 预置音效封装
+    sfxMove() { this.beep(660, 0.02, 'square', 0.3); }
+    sfxRotate() { this.beep(880, 0.03, 'sawtooth', 0.35); }
+    sfxLock() { this.beep(200, 0.05, 'triangle', 0.5); }
+    sfxClear(lines) { [1,2,3,4].slice(0, lines).forEach((i)=> this.beep(400 + i*60, 0.06, 'square', 0.5)); }
+    sfxCombo(combo) { this.beep(300 + combo*30, 0.05, 'sine', 0.4); }
+    sfxLevelUp() { this.beep(700, 0.12, 'sawtooth', 0.6); this.beep(900, 0.1, 'sawtooth', 0.6); }
+    sfxGameOver() { this.beep(220, 0.3, 'triangle', 0.5); }
+    sfxSkill() { this.beep(1000, 0.09, 'square', 0.6); }
+
+    /** BGM 更新（在主循环中调用） */
+    update(dt) {
+      if (!this.ctx) return;
+      // 淡入淡出
+      if (this._fadeDur > 0) {
+        this._fadeT = Math.min(this._fadeDur, this._fadeT + dt);
+        const k = this._fadeT / this._fadeDur;
+        this.bgmMix = lerp(this.bgmMix, this._fadeTarget, k);
+        if (Math.abs(this.bgmMix - this._fadeTarget) < 0.02) { this.bgmMix = this._fadeTarget; this._fadeDur = 0; this._fadeT = 0; if (this._pendingMode) { this._applyModeNow(this._pendingMode); this._pendingMode = null; this.fadeTo(1, Settings.bgmFadeSec/2); } }
+      }
+      if (!this.enabledBGM) return;
+      this.seqTimer += dt;
+      if (this.seqTimer >= this.seqInterval) {
+        this.seqTimer -= this.seqInterval;
+        const n = this.sequence[this.seqPos % this.sequence.length];
+        this.seqPos++;
+        if (n.f > 0) this._bgmTone(n.f, n.d);
+      }
+      if (this.gainBGM) this.gainBGM.gain.value = Settings.bgmVolume * this.bgmMix * (Settings.lowPower ? 0.6 : 1);
+    }
+    _bgmTone(freq, dur) {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = freq; g.gain.value = 0.001;
+      o.connect(g); g.connect(this.gainBGM);
+      o.start();
+      const t = this.ctx.currentTime;
+      g.gain.exponentialRampToValueAtTime(0.12*Settings.bgmVolume, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.stop(t + dur + 0.05);
+    }
+
+    // 模式序列
+    _seqClassic() { return [ {f:392,d:0.28},{f:440,d:0.28},{f:523,d:0.28},{f:440,d:0.28},{f:392,d:0.28},{f:349,d:0.28},{f:392,d:0.56},{f:0,d:0.14} ]; }
+    _seqTimed() { return [ {f:440,d:0.2},{f:494,d:0.2},{f:587,d:0.2},{f:659,d:0.2},{f:587,d:0.2},{f:494,d:0.2},{f:440,d:0.4},{f:0,d:0.1} ]; }
+    _seqChallenge() { return [ {f:330,d:0.24},{f:392,d:0.24},{f:440,d:0.24},{f:392,d:0.24},{f:330,d:0.24},{f:294,d:0.24},{f:330,d:0.48},{f:0,d:0.12} ]; }
+    _seqZen() { return [ {f:262,d:0.32},{f:330,d:0.32},{f:392,d:0.32},{f:330,d:0.32},{f:294,d:0.32},{f:330,d:0.32},{f:262,d:0.64},{f:0,d:0.16} ]; }
+    setMode(mode) { // 立即切换（不淡入淡出）
+      if (!this.ctx) return;
+      if (mode==='classic') { this.sequence = this._seqClassic(); this.seqInterval = 0.35; }
+      else if (mode==='timed') { this.sequence = this._seqTimed(); this.seqInterval = 0.28; }
+      else if (mode==='challenge') { this.sequence = this._seqChallenge(); this.seqInterval = 0.26; }
+      else if (mode==='zen') { this.sequence = this._seqZen(); this.seqInterval = 0.4; }
+      this.seqPos = 0; this.seqTimer = 0;
+    }
+    setModeWithFade(mode, fadeSec=0.6) {
+      if (!this.ctx) return; this._pendingMode = mode; this.fadeTo(0, fadeSec/2);
+    }
+    fadeTo(target, dur) { this._fadeTarget = target; this._fadeDur = Math.max(0.05, dur||0.3); this._fadeT = 0.0001; }
+  }
+
+  const AudioSys = new AudioManager();
+
+  /********************* 随机与方块 *************************/
+  class BagRandomizer {
+    /** 7-Bag 随机：保证方块均衡出现 */
+    constructor() { this.bag = []; this.queue = []; this._refill(); this._refill(); }
+    _refill() {
+      const types = ['I','O','T','S','Z','J','L'];
+      for (let i=types.length-1; i>0; i--) { const j = Math.floor(Math.random()*(i+1)); [types[i], types[j]] = [types[j], types[i]]; }
+      this.bag.push(...types);
+    }
+    next() {
+      if (this.queue.length < 5) {
+        while (this.queue.length < 7) {
+          if (this.bag.length === 0) this._refill();
+          this.queue.push(this.bag.shift());
+        }
+      }
+      return this.queue.shift();
+    }
+    peek(n=1) { return this.queue.slice(0, n); }
+    serialize() { return { bag: this.bag, queue: this.queue }; }
+    static from(obj) { const r = new BagRandomizer(); r.bag = obj.bag; r.queue = obj.queue; return r; }
+  }
+
+  class Piece {
+    /**
+     * @param {string} type 方块类型 I,O,T,S,Z,J,L
+     */
+    constructor(type) {
+      this.type = type;
+      this.rot = 0; // 旋转状态 0,1,2,3
+      this.x = 3;   // 初始 X 位置（基于 10列）
+      this.y = 0;   // 初始 Y 位置（包含隐藏行）
+    }
+    /** 获取当前旋转矩阵（4x4） */
+    get matrix() { return TETROMINOES[this.type][this.rot]; }
+    /** 遍历当前形状的每个单元格 */
+    forEachCell(fn) {
+      const m = this.matrix; for (let r=0; r<4; r++) for (let c=0; c<4; c++) if (m[r][c]) fn(this.x + c, this.y + r);
+    }
+    /** 浅拷贝 */
+    clone() { const p = new Piece(this.type); p.rot = this.rot; p.x = this.x; p.y = this.y; return p; }
+  }
+
+  /********************* 棋盘与逻辑 *************************/
+  class Board {
+    /**
+     * 棋盘管理：碰撞检测、放置与消除、技能效果
+     */
+    constructor(cols=COLS, rows=ROWS) {
+      this.cols = cols; this.rows = rows;
+      this.grid = this._emptyGrid();
+      this.clearing = []; // 正在清除的行（动画）
+    }
+    /** 创建空网格 */
+    _emptyGrid() { const g = []; for (let r=0;r<this.rows;r++){ const row = new Array(this.cols).fill(null); g.push(row);} return g; }
+    /** 判断方块是否与边界或现有砖块碰撞 */
+    collides(piece) {
+      const m = piece.matrix;
+      for (let r=0; r<4; r++) for (let c=0; c<4; c++) if (m[r][c]) {
+        const x = piece.x + c, y = piece.y + r;
+        if (x < 0 || x >= this.cols || y >= this.rows) return true;
+        if (y >= 0 && this.grid[y][x]) return true;
+      }
+      return false;
+    }
+    /** 将方块锁定到棋盘 */
+    lock(piece, color) {
+      piece.forEachCell((x,y)=>{ if (y>=0 && y < this.rows && x>=0 && x<this.cols) this.grid[y][x] = { color, t: now() }; });
+    }
+    /** 查找需要清除的行 */
+    findFullLines() {
+      const lines = [];
+      for (let r=0; r<this.rows; r++) {
+        if (this.grid[r].every(cell => !!cell)) lines.push(r);
+      }
+      return lines.filter(r => r >= (this.rows - VISIBLE_ROWS)); // 只清可见区域
+    }
+    /** 执行行清除（返回消除行数），带动画序列 */
+    clearLines() {
+      const lines = this.findFullLines();
+      if (!lines.length) return 0;
+      // 简易动画：标记后延迟移除
+      this.clearing = lines.map(r => ({ row: r, phase: 0, start: now() }));
+      return lines.length;
+    }
+    /** 在动画完成时调用，真正移除行并下落 */
+    finalizeClears() {
+      if (!this.clearing.length) return 0;
+      const done = this.clearing.every(cl => now() - cl.start > 160);
+      if (!done) return 0;
+      const rowsToRemove = this.clearing.map(c => c.row).sort((a,b)=>a-b);
+      for (let i = rowsToRemove.length-1; i>=0; i--) {
+        this.grid.splice(rowsToRemove[i], 1);
+        this.grid.unshift(new Array(this.cols).fill(null));
+      }
+      this.clearing = [];
+      return rowsToRemove.length;
+    }
+    /** 计算幽灵方块的着陆 Y */
+    ghostY(piece) {
+      const p = piece.clone();
+      while (!this.collides(p)) p.y++;
+      return p.y - 1;
+    }
+    /** 技能：炸弹（以 (x,y) 为中心的 3x3 区域清除） */
+    bombAt(cx, cy) {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const x = cx + dx, y = cy + dy;
+        if (x>=0 && x<this.cols && y>=0 && y<this.rows) this.grid[y][x] = null;
+      }
+    }
+    /** 技能：激光清行 */
+    laserRow(row) {
+      if (row < 0 || row >= this.rows) return;
+      for (let x=0;x<this.cols;x++) this.grid[row][x] = null;
+    }
+    /** 添加底部垃圾行（挑战模式用） */
+    addGarbage(n=1) {
+      for (let i=0;i<n;i++) {
+        this.grid.shift();
+        const hole = randint(0, this.cols-1);
+        const row = new Array(this.cols).fill({ color: '#3a3a3a', t: now() });
+        row[hole] = null;
+        this.grid.push(row);
+      }
+    }
+    /** 序列化 */
+    serialize() { return { cols: this.cols, rows: this.rows, grid: this.grid }; }
+    /** 反序列化 */
+    static from(obj) { const b = new Board(obj.cols, obj.rows); b.grid = obj.grid; return b; }
+  }
+
+  /********************* 渲染与特效 *************************/
+  class Particle {
+    /** 粒子对象（用于消除/升级彩屑） */
+    constructor(x,y, vx,vy, life, color) { this.x=x; this.y=y; this.vx=vx; this.vy=vy; this.life=life; this.t=0; this.color=color; this.size=1+Math.random()*2; }
+    update(dt) { this.t += dt; this.x += this.vx*dt*60; this.y += this.vy*dt*60; this.vy += 0.1*dt*60; }
+    get alive() { return this.t < this.life; }
+  }
+
+  class EffectsManager {
+    /** 管理粒子、震屏等视觉效果 */
+    constructor() { this.particles = []; this.shakeT = 0; this.shakeAmp = 0; this.laserLines = []; this.rings = []; }
+    addBurst(x,y,color, count=40) {
+      count = Math.max(1, Math.floor(count * (Settings.lowPower ? 0.5 : 1)));
+      for (let i=0;i<count;i++) {
+        const a = Math.random()*Math.PI*2, s = Math.random()*2.5;
+        this.particles.push(new Particle(x,y, Math.cos(a)*s, Math.sin(a)*s, 0.6+Math.random()*0.6, color));
+      }
+    }
+    /** 激光扫光：在绝对像素 y 位置绘制短暂扫光线 */
+    addLaserLine(y) { this.laserLines.push({ y, t:0, life:0.25 }); }
+    /** 炸弹扩散环：中心 (x,y) 位置绘制扩散圆环 */
+    addRing(x,y,color='#ffffaa') { this.rings.push({ x,y, t:0, life:0.35, color }); }
+    levelConfetti(w,h) { // 升级彩屑
+      const n = Settings.lowPower ? 25 : 60;
+      for (let i=0;i<n;i++) this.particles.push(new Particle(Math.random()*w, -10, (Math.random()-0.5)*1.2, Math.random()*1.5+0.5, 1.4, `hsl(${randint(0,360)},80%,70%)`));
+    }
+    shake(intensity=6, time=0.25) { this.shakeAmp = Math.max(this.shakeAmp, intensity * (Settings.shakeMul||1)); this.shakeT = Math.max(this.shakeT, time); }
+    update(dt) {
+      this.particles = this.particles.filter(p => { p.update(dt); return p.alive; });
+      this.shakeT = Math.max(0, this.shakeT - dt);
+      this.shakeAmp = this.shakeT > 0 ? this.shakeAmp * 0.98 : 0;
+      // 激光线与扩散环的时序
+      this.laserLines = this.laserLines.filter(l => { l.t += dt; return l.t < l.life; });
+      this.rings = this.rings.filter(r => { r.t += dt; return r.t < r.life; });
+      if (this.laserScans) this.laserScans = this.laserScans.filter(s => { s.t += dt; return s.t < s.life; });
+    }
+    getShakeOffset() {
+      if (this.shakeT <= 0) return {x:0,y:0};
+      return { x: (Math.random()-0.5)*2*this.shakeAmp, y: (Math.random()-0.5)*2*this.shakeAmp };
+    }
+    /** 在画布上绘制特效覆盖（粒子/扫光线/扩散环/激光推进） */
+    draw(ctx, w, h) {
+      // 粒子
+      for (const p of this.particles) {
+        ctx.fillStyle = p.color; ctx.globalAlpha = clamp(1 - p.t/p.life, 0, 1);
+        ctx.fillRect(p.x, p.y, p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+      // 扫光线
+      for (const l of this.laserLines) {
+        const alpha = 1 - l.t / l.life;
+        const g = ctx.createLinearGradient(0, l.y, w, l.y);
+        g.addColorStop(0, 'rgba(150, 220, 255, 0)');
+        g.addColorStop(0.5, `rgba(150, 220, 255, ${0.6*alpha})`);
+        g.addColorStop(1, 'rgba(150, 220, 255, 0)');
+        ctx.fillStyle = g; ctx.fillRect(0, l.y-2, w, 4);
+      }
+      // 扩散环
+      for (const r of this.rings) {
+        const k = r.t / r.life; const radius = lerp(4, 32, k);
+        ctx.strokeStyle = r.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(r.x, r.y, radius, 0, Math.PI*2); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      // 激光推进（左->右带尾焰）
+      if (this.laserScans && this.laserScans.length) {
+        for (const s of this.laserScans) {
+          const k = clamp(s.t/s.life, 0, 1);
+          const x = w * k;
+          const y = s.y; const hline = 6;
+          const g = ctx.createLinearGradient(0, y, x, y);
+          g.addColorStop(0, 'rgba(150,220,255,0.0)');
+          g.addColorStop(0.8, 'rgba(150,220,255,0.3)');
+          g.addColorStop(1, 'rgba(200,240,255,0.9)');
+          ctx.fillStyle = g; ctx.fillRect(0, y - hline/2, x, hline);
+        }
+      }
+    }
+
+    /** 硬降拖影：沿路径生成快速衰减的下坠粒子 */
+    addDropTrail(px, pyStart, pyEnd, color) {
+      const step = Math.max(6, Math.floor((pyEnd - pyStart)/6));
+      for (let y = pyStart; y <= pyEnd; y += step) {
+        this.particles.push(new Particle(px, y, 0, 0.5+Math.random(), 0.25, color));
+      }
+    }
+    addLaserScan(y) { if (!this.laserScans) this.laserScans = []; this.laserScans.push({ y, t: 0, life: 0.25 }); }
+  }
+
+  class Renderer {
+    /** Canvas 渲染器，负责棋盘、方块、幽灵、特效、预览等绘制 */
+    constructor(canvas, next1, next2, hold) {
+      this.canvas = canvas; this.ctx = canvas.getContext('2d');
+      this.next1 = next1; this.next2 = next2; this.hold = hold;
+    }
+    /** 绘制单个方块单元 */
+    drawCell(ctx, x, y, size, color, alpha=1) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, size, size);
+      // 高光与阴影
+      const g1 = ctx.createLinearGradient(x,y,x,y+size);
+      g1.addColorStop(0, 'rgba(255,255,255,0.35)');
+      g1.addColorStop(0.5, 'rgba(255,255,255,0.05)');
+      ctx.fillStyle = g1; ctx.fillRect(x+1, y+1, size-2, size*0.45);
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1; ctx.strokeRect(x+0.5, y+0.5, size-1, size-1);
+      ctx.globalAlpha = 1;
+    }
+    /** 清屏 */
+    clear() { this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height); }
+    /** 绘制棋盘与活动方块等 */
+    render(game) {
+      const ctx = this.ctx; this.clear();
+      const w = this.canvas.width, h = this.canvas.height;
+      const tile = Math.floor(Math.min(w / COLS, h / VISIBLE_ROWS));
+      const ox = Math.floor((w - tile*COLS)/2), oy = Math.floor((h - tile*VISIBLE_ROWS)/2);
+
+      // 震屏偏移
+      const ofs = game.effects.getShakeOffset();
+      ctx.save(); ctx.translate(ox + ofs.x, oy + ofs.y);
+
+      // 网格背景
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.fillRect(0, 0, tile*COLS, tile*VISIBLE_ROWS);
+
+      // 固定砖块
+      for (let r=ROWS - VISIBLE_ROWS; r<ROWS; r++) {
+        for (let c=0;c<COLS;c++) {
+          const cell = game.board.grid[r][c];
+          if (cell) this.drawCell(ctx, c*tile, (r-(ROWS - VISIBLE_ROWS))*tile, tile, cell.color);
+        }
+      }
+
+      // 幽灵
+      if (game.current && Settings.drawGhost) {
+        const gy = game.board.ghostY(game.current);
+        const color = game.colors[game.current.type];
+        game.current.forEachCell((x,y)=>{
+          if (TETROMINOES[game.current.type][game.current.rot][y-game.current.y]?.[x-game.current.x]){
+            const ry = gy + (y - game.current.y);
+            if (ry >= ROWS - VISIBLE_ROWS)
+              this.drawCell(ctx, x*tile, (ry-(ROWS - VISIBLE_ROWS))*tile, tile, color, 0.2);
+          }
+        });
+      }
+
+      // 活动物体
+      if (game.current) {
+        const color = game.colors[game.current.type];
+        game.current.forEachCell((x,y)=>{
+          if (y >= ROWS - VISIBLE_ROWS)
+            this.drawCell(ctx, x*tile, (y-(ROWS - VISIBLE_ROWS))*tile, tile, color, 0.95);
+        });
+      }
+
+      // 清除动画高亮（渐变扫光）
+      if (game.board.clearing.length) {
+        for (const c of game.board.clearing) {
+          const vr = c.row - (ROWS - VISIBLE_ROWS);
+          const t = (now() - c.start) / 160; // 0..1
+          const g = ctx.createLinearGradient(0, vr*tile, tile*COLS, (vr+1)*tile);
+          g.addColorStop(0, `rgba(255,255,255,${0.1+0.2*Math.sin(t*Math.PI)})`);
+          g.addColorStop(0.5, `rgba(255,255,255,${0.35+0.35*Math.sin(t*Math.PI)})`);
+          g.addColorStop(1, `rgba(255,255,255,${0.1+0.2*Math.sin(t*Math.PI)})`);
+          ctx.fillStyle = g; ctx.fillRect(0, vr*tile, tile*COLS, tile);
+        }
+      }
+
+      // 网格线
+      if (Settings.drawGrid) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
+        for (let c=1;c<COLS;c++) { ctx.beginPath(); ctx.moveTo(c*tile, 0); ctx.lineTo(c*tile, tile*VISIBLE_ROWS); ctx.stroke(); }
+        for (let r=1;r<VISIBLE_ROWS;r++) { ctx.beginPath(); ctx.moveTo(0, r*tile); ctx.lineTo(tile*COLS, r*tile); ctx.stroke(); }
+      }
+
+      // 粒子
+      ctx.restore();
+      // 统一由特效管理器绘制粒子与扫光等覆盖效果
+      game.effects.draw(this.ctx, this.canvas.width, this.canvas.height);
+
+      // 预览与 Hold
+      const drawMini = (cv, type) => {
+        const c = cv.getContext('2d'); c.clearRect(0,0,cv.width,cv.height);
+        if (!type) return; const m = TETROMINOES[type][0]; const s = 22; const col = game.colors[type];
+        // 居中绘制
+        let minx=4,maxx=0,miny=4,maxy=0; for (let r=0;r<4;r++) for (let k=0;k<4;k++) if (m[r][k]){minx=Math.min(minx,k);maxx=Math.max(maxx,k);miny=Math.min(miny,r);maxy=Math.max(maxy,r);} 
+        const w = (maxx-minx+1)*s, h=(maxy-miny+1)*s; const ox=Math.floor((cv.width-w)/2), oy=Math.floor((cv.height-h)/2);
+        for (let r=0;r<4;r++) for (let k=0;k<4;k++) if (m[r][k]) this.drawCell(c, ox+(k-minx)*s, oy+(r-miny)*s, s, col, 0.95);
+      };
+      drawMini(this.next1, game.random.peek(1)[0]);
+      drawMini(this.next2, game.random.peek(2)[1]);
+      drawMini(this.hold, game.holdType);
+    }
+  }
+
+  /********************* 输入处理 *************************/
+  class Input {
+    /** 键盘与触控输入，支持 DAS/ARR（左右长按） */
+    constructor() {
+      this.keys = new Map();
+      this.repeatLeft = { down: false, timer: 0 };
+      this.repeatRight = { down: false, timer: 0 };
+      this.DAS = 0.15; // 首次延迟（秒）
+      this.ARR = 0.03; // 连续移动间隔（秒）
+      this.onAction = null; // 回调：传出动作字符串
+      this._bind();
+    }
+    /** 根据灵敏度应用 DAS/ARR */
+    applySensitivity(level) {
+      if (level==='low') { this.DAS = 0.22; this.ARR = 0.05; }
+      else if (level==='high') { this.DAS = 0.1; this.ARR = 0.02; }
+      else { this.DAS = 0.15; this.ARR = 0.03; }
+    }
+    _bind() {
+      window.addEventListener('keydown', (e)=> this._onKey(e, true));
+      window.addEventListener('keyup', (e)=> this._onKey(e, false));
+      // 移动端触控
+      for (const el of document.querySelectorAll('.m-btn')) {
+        const act = el.getAttribute('data-touch');
+        const onDown = (ev)=>{ 
+          ev.preventDefault();
+          if (act === 'left') this.repeatLeft.down = true;
+          if (act === 'right') this.repeatRight.down = true;
+          if (this.onAction) this.onAction(act, true);
+        };
+        const onUp = (ev)=>{ 
+          ev.preventDefault();
+          if (act === 'left') this.repeatLeft.down = false;
+          if (act === 'right') this.repeatRight.down = false;
+          if (this.onAction) this.onAction(act, false);
+        };
+        el.addEventListener('touchstart', onDown, { passive:false });
+        el.addEventListener('touchend', onUp, { passive:false });
+        el.addEventListener('mousedown', onDown); el.addEventListener('mouseup', onUp);
+      }
+    }
+    _onKey(e, down) {
+      // 键位自定义映射
+      const map = Settings.keymap || DEFAULT_KEYMAP;
+      // 常用别名（不改变自定义键位，仅作为辅助）
+      const alias = {
+        'KeyA': 'left',
+        'KeyD': 'right',
+        'KeyS': 'soft',
+        'KeyC': 'hold',
+        // 顺时针仅 W
+        'KeyW': 'rot-r',
+        // 逆时针保留 Z（若用户改绑也生效）
+        'KeyZ': 'rot-l',
+      };
+      // 动态阻止默认滚动
+      const used = new Set(Object.values(map).concat(Object.keys(alias)).concat(['Escape']));
+      if (used.has(e.code)) e.preventDefault();
+      this.keys.set(e.code, down);
+      if (!this.onAction) return;
+      // 将键码映射为动作
+      const action = this._codeToAction(e.code, map) || alias[e.code] || null;
+      if (action) {
+        if (action === 'left') {
+          this.repeatLeft.down = down;
+          if (down) { this.onAction('left', true); this.repeatLeft.timer = 0; }
+        } else if (action === 'right') {
+          this.repeatRight.down = down;
+          if (down) { this.onAction('right', true); this.repeatRight.timer = 0; }
+        } else if (action === 'soft') {
+          this.onAction('soft', down);
+          if (down) this.onAction('soft-step', true); // 立即触发一步软降
+        } else if (down) {
+          this.onAction(action, true);
+        }
+      } else if (down && e.code === 'Escape') {
+        // 始终允许 Esc 作为暂停备用键
+        this.onAction('pause', true);
+      }
+    }
+    /** 将键码映射为动作 */
+    _codeToAction(code, map) {
+      // 兼容 ShiftLeft/ShiftRight：任一匹配 hold
+      for (const [act, key] of Object.entries(map)) {
+        if (key === code) return act;
+        if (act==='hold' && (key==='ShiftLeft' || key==='ShiftRight') && (code==='ShiftLeft' || code==='ShiftRight')) return 'hold';
+      }
+      return null;
+    }
+    /** 更新（处理左右长按重复） */
+    update(dt) {
+      const rep = (obj, action) => {
+        if (obj.down) {
+          obj.timer += dt;
+          if (obj.timer >= this.DAS) {
+            obj.timer -= this.ARR; if (this.onAction) this.onAction(action, true);
+          }
+        } else { obj.timer = 0; }
+      };
+      rep(this.repeatLeft, 'left');
+      rep(this.repeatRight, 'right');
+    }
+  }
+
+  /********************* 游戏主控 *************************/
+  const Settings = {
+    theme: 'neon',
+    mode: 'classic',
+    vfx: 'medium',
+    bgParticles: 'medium',
+    sfxVolume: 0.7,
+    bgmVolume: 0.3,
+    gravityBase: 1000, // ms
+    bgmEnabled: true,
+    touchSensitivity: 'medium',
+    lowPower: false,
+    bgmFadeSec: 0.6,
+    keymap: null,
+    showFPS: false,
+    drawGhost: true,
+    drawGrid: false,
+    shakeMul: 1,
+  };
+
+  const DEFAULT_KEYMAP = {
+    'left': 'KeyA',
+    'right': 'KeyD',
+    'soft': 'KeyS',
+    'hard': 'Space',
+    'rot-l': 'KeyZ',
+    'rot-r': 'KeyW',
+    'rot-180': 'KeyV',
+    'hold': 'ShiftLeft',
+    'pause': 'KeyP',
+    'skill1': 'Digit1',
+    'skill2': 'Digit2',
+    'skill3': 'Digit3',
+  };
+
+  class Game {
+    /**
+     * 游戏主控制：状态机、更新、得分、技能、模式等
+     */
+    constructor() {
+      this.board = new Board();
+      this.random = new BagRandomizer();
+      this.current = null; // 当前方块
+      this.holdType = null; this.holdUsed = false;
+      this.nextSpawn = false;
+      this.colors = { ...BASE_COLORS };
+      this.renderer = new Renderer(
+        document.getElementById('game'),
+        document.getElementById('next1'),
+        document.getElementById('next2'),
+        document.getElementById('hold')
+      );
+      this.effects = new EffectsManager();
+      this.input = new Input();
+      this.input.onAction = (act, down) => this.handleAction(act, down);
+
+      // 计时与重力
+      this.dropInterval = Settings.gravityBase; // ms
+      this.dropTimer = 0; // ms
+      this.lockDelay = 500; // ms 锁定延迟
+      this.lockTimer = 0;
+      this.softDrop = false;
+      this.paused = false; this.gameOver = false;
+      this.timeStop = 0; // 秒
+
+      // 模式与分数
+      this.level = 1; this.lines = 0; this.score = 0; this.combo = 0; this.startTime = now(); this.elapsed = 0; this.timeLimit = 180; // 限时模式秒
+      this.bestTetrisTime = null; // 最快四消时间
+
+      // 技能
+      this.energy = 0; // 技能能量（每10行 +1）
+      this.skillCooldown = { bomb: 0, laser: 0, timestop: 0 };
+
+      // UI 引用
+      this.$score = document.getElementById('stat-score');
+      this.$level = document.getElementById('stat-level');
+      this.$lines = document.getElementById('stat-lines');
+      this.$time = document.getElementById('stat-time');
+      this.$combo = document.getElementById('stat-combo');
+      this.$energy = document.getElementById('stat-energy');
+      this.$overlay = document.getElementById('overlay-text');
+      this.$modeBadge = document.getElementById('mode-badge');
+
+      this.loadSettings();
+      this.applyTheme(Settings.theme);
+      this.initUIEvents();
+
+      this.spawn();
+      this.refreshLeaderboardUI();
+    }
+
+    /** 载入设置并同步控件 */
+    loadSettings() {
+      const s = StorageManager.get(STORAGE_KEYS.settings, null);
+      if (s) Object.assign(Settings, s);
+      if (!Settings.keymap) Settings.keymap = { ...DEFAULT_KEYMAP };
+      // 应用户要求，更新默认关键键位（左/右=A/D，软降=S，旋转顺=W，硬降=空格）
+      Settings.keymap.left = 'KeyA';
+      Settings.keymap.right = 'KeyD';
+      Settings.keymap.soft = 'KeyS';
+      Settings.keymap['rot-r'] = 'KeyW';
+      Settings.keymap.hard = 'Space';
+      StorageManager.set(STORAGE_KEYS.settings, Settings);
+      document.getElementById('sel-theme').value = Settings.theme;
+      document.getElementById('sel-mode').value = Settings.mode;
+      document.getElementById('sel-vfx').value = Settings.vfx;
+      document.getElementById('sel-bg').value = Settings.bgParticles;
+      document.getElementById('range-sfx').value = Settings.sfxVolume;
+      document.getElementById('range-bgm').value = Settings.bgmVolume;
+      document.getElementById('num-gravity').value = Settings.gravityBase;
+      document.getElementById('sel-touch').value = Settings.touchSensitivity;
+      document.getElementById('chk-lowpower').checked = !!Settings.lowPower;
+      document.getElementById('chk-fps').checked = !!Settings.showFPS;
+      document.getElementById('chk-ghost').checked = !!Settings.drawGhost;
+      document.getElementById('chk-grid').checked = !!Settings.drawGrid;
+      document.getElementById('range-shake').value = Settings.shakeMul;
+      this.$modeBadge.textContent = this.modeName(Settings.mode);
+      AudioSys.initIfNeeded(); AudioSys.setVolumes(Settings.sfxVolume, Settings.bgmVolume); AudioSys.enabledBGM = Settings.bgmEnabled; AudioSys.setMode(Settings.mode);
+      // 输入灵敏度
+      if (this.input) this.input.applySensitivity(Settings.touchSensitivity);
+      // 背景粒子强度
+      if (window.bgFX) {
+        if (Settings.lowPower) { document.getElementById('sel-bg').value = 'off'; bgFX.setLevel('off'); }
+        else bgFX.setLevel(Settings.bgParticles);
+      }
+      // 是否展示“继续存档”
+      const hasSave = !!StorageManager.get(STORAGE_KEYS.save, null);
+      document.getElementById('btn-continue').style.display = hasSave ? 'block' : 'none';
+      this.refreshRecordsUI();
+      this.refreshAchievementsUI();
+      this.buildKeymapUI();
+    }
+
+    /** 应用主题 */
+    applyTheme(name) { document.body.classList.remove('theme-neon','theme-sakura','theme-cyber'); document.body.classList.add(`theme-${name}`); Settings.theme = name; this.colors = { ...BASE_COLORS }; if (window.bgFX) bgFX.setTheme(name); StorageManager.set(STORAGE_KEYS.settings, Settings); }
+
+    /** 设置与按钮事件绑定 */
+    initUIEvents() {
+      document.getElementById('sel-theme').addEventListener('change', (e)=> this.applyTheme(e.target.value));
+      document.getElementById('sel-mode').addEventListener('change', (e)=>{ Settings.mode = e.target.value; this.$modeBadge.textContent = this.modeName(Settings.mode); StorageManager.set(STORAGE_KEYS.settings, Settings); AudioSys.setModeWithFade(Settings.mode, Settings.bgmFadeSec); this.restart(); this.refreshLeaderboardUI(); });
+      document.getElementById('sel-vfx').addEventListener('change', (e)=>{ Settings.vfx = e.target.value; StorageManager.set(STORAGE_KEYS.settings, Settings); });
+      document.getElementById('sel-bg').addEventListener('change', (e)=>{ Settings.bgParticles = e.target.value; StorageManager.set(STORAGE_KEYS.settings, Settings); if (window.bgFX) bgFX.setLevel(Settings.bgParticles); });
+      document.getElementById('range-sfx').addEventListener('input', (e)=>{ Settings.sfxVolume = parseFloat(e.target.value); StorageManager.set(STORAGE_KEYS.settings, Settings); AudioSys.initIfNeeded(); AudioSys.setVolumes(Settings.sfxVolume, Settings.bgmVolume); });
+      document.getElementById('range-bgm').addEventListener('input', (e)=>{ Settings.bgmVolume = parseFloat(e.target.value); StorageManager.set(STORAGE_KEYS.settings, Settings); AudioSys.initIfNeeded(); AudioSys.setVolumes(Settings.sfxVolume, Settings.bgmVolume); });
+      document.getElementById('num-gravity').addEventListener('change', (e)=>{ Settings.gravityBase = clamp(parseInt(e.target.value||1000), 100, 1500); StorageManager.set(STORAGE_KEYS.settings, Settings); this.dropInterval = Settings.gravityBase * Math.pow(0.92, this.level-1); });
+      document.getElementById('sel-touch').addEventListener('change', (e)=>{ Settings.touchSensitivity = e.target.value; StorageManager.set(STORAGE_KEYS.settings, Settings); if (this.input) this.input.applySensitivity(Settings.touchSensitivity); });
+      document.getElementById('chk-lowpower').addEventListener('change', (e)=>{ 
+        Settings.lowPower = e.target.checked; 
+        if (Settings.lowPower) {
+          this._prevBgLevel = Settings.bgParticles; this._prevVfx = Settings.vfx;
+          Settings.bgParticles = 'off'; Settings.vfx = 'low';
+          document.getElementById('sel-bg').value = Settings.bgParticles; document.getElementById('sel-vfx').value = Settings.vfx;
+          if (window.bgFX) bgFX.setLevel(Settings.bgParticles);
+        } else {
+          Settings.bgParticles = this._prevBgLevel || Settings.bgParticles; Settings.vfx = this._prevVfx || Settings.vfx;
+          document.getElementById('sel-bg').value = Settings.bgParticles; document.getElementById('sel-vfx').value = Settings.vfx;
+          if (window.bgFX) bgFX.setLevel(Settings.bgParticles);
+        }
+        StorageManager.set(STORAGE_KEYS.settings, Settings);
+      });
+      document.getElementById('btn-mute').addEventListener('click', ()=>{ AudioSys.initIfNeeded(); AudioSys.toggleMute(); });
+      document.getElementById('btn-bgm').addEventListener('click', ()=>{ AudioSys.initIfNeeded(); if (AudioSys.enabledBGM) { AudioSys.fadeTo(0, Settings.bgmFadeSec/2); setTimeout(()=>{ AudioSys.toggleBGM(); Settings.bgmEnabled = AudioSys.enabledBGM; StorageManager.set(STORAGE_KEYS.settings, Settings); }, Settings.bgmFadeSec*500); } else { AudioSys.toggleBGM(); Settings.bgmEnabled = AudioSys.enabledBGM; StorageManager.set(STORAGE_KEYS.settings, Settings); AudioSys.fadeTo(1, Settings.bgmFadeSec/2); } });
+      document.getElementById('chk-fps').addEventListener('change', (e)=>{ Settings.showFPS = e.target.checked; document.getElementById('fps').style.display = Settings.showFPS ? 'block' : 'none'; StorageManager.set(STORAGE_KEYS.settings, Settings); });
+      document.getElementById('chk-ghost').addEventListener('change', (e)=>{ Settings.drawGhost = e.target.checked; StorageManager.set(STORAGE_KEYS.settings, Settings); });
+      document.getElementById('chk-grid').addEventListener('change', (e)=>{ Settings.drawGrid = e.target.checked; StorageManager.set(STORAGE_KEYS.settings, Settings); });
+      document.getElementById('range-shake').addEventListener('input', (e)=>{ Settings.shakeMul = parseFloat(e.target.value); StorageManager.set(STORAGE_KEYS.settings, Settings); });
+      document.getElementById('btn-pause').addEventListener('click', ()=> this.togglePause());
+      document.getElementById('btn-restart').addEventListener('click', ()=> this.restart());
+      document.getElementById('btn-tutorial').addEventListener('click', ()=> this.showTutorial(true));
+      document.getElementById('btn-save').addEventListener('click', ()=> this.saveSnapshot());
+      document.getElementById('btn-clear-save').addEventListener('click', ()=> { StorageManager.del(STORAGE_KEYS.save); document.getElementById('btn-continue').style.display='none'; });
+      document.getElementById('btn-continue').addEventListener('click', ()=> this.loadSnapshot());
+      // 键位恢复默认
+      document.getElementById('btn-reset-keys').addEventListener('click', ()=>{ Settings.keymap = { ...DEFAULT_KEYMAP }; StorageManager.set(STORAGE_KEYS.settings, Settings); this.buildKeymapUI(); });
+      // 导出/导入
+      document.getElementById('btn-export').addEventListener('click', ()=> this.exportData());
+      document.getElementById('btn-import').addEventListener('click', ()=> document.getElementById('file-import').click());
+      document.getElementById('file-import').addEventListener('change', (e)=> this.importData(e));
+      // 键位导出/导入
+      const kmBox = document.getElementById('keymap');
+      if (kmBox) {
+        const row1 = document.createElement('div'); row1.className='row'; const b1=document.createElement('button'); b1.className='ctrl-btn'; b1.style.width='100%'; b1.id='btn-export-keys'; b1.textContent='导出键位(JSON)'; row1.appendChild(b1); kmBox.parentElement.appendChild(row1);
+        const row2 = document.createElement('div'); row2.className='row'; const b2=document.createElement('button'); b2.className='ctrl-btn'; b2.style.width='100%'; b2.id='btn-import-keys'; b2.textContent='导入键位(JSON)'; row2.appendChild(b2); kmBox.parentElement.appendChild(row2);
+        b1.addEventListener('click', ()=> this.exportKeys());
+        b2.addEventListener('click', ()=> document.getElementById('file-import-keys').click());
+        document.getElementById('file-import-keys').addEventListener('change', (e)=> this.importKeys(e));
+      }
+      // 榜单导出
+      document.getElementById('btn-export-lb').addEventListener('click', ()=> this.exportLeaderboard());
+      // 技能按钮
+      for (const b of document.querySelectorAll('#skills .ctrl-btn, [data-skill="timestop"]')) b.addEventListener('click', ()=> this.trySkill(b.getAttribute('data-skill')));
+
+      // 防止离开丢失
+      window.addEventListener('beforeunload', ()=>{ try{ this.saveSnapshot(true); }catch(e){} });
+      // 点击任何控件初始化音频
+      window.addEventListener('pointerdown', ()=> AudioSys.initIfNeeded(), { once: true });
+      // 首次进入教程
+      const seen = StorageManager.get('tetris_seen_tutorial_v1', false);
+      if (!seen) setTimeout(()=> this.showTutorial(false), 400);
+    }
+
+    /** 构建键位UI */
+    buildKeymapUI() {
+      const actions = [
+        ['left','左移'],['right','右移'],['soft','软降'],['hard','硬降'],
+        ['rot-l','逆时针'],['rot-r','顺时针'],['rot-180','180°'],
+        ['hold','暂存'],['pause','暂停'],['skill1','炸弹'],['skill2','激光'],['skill3','停时']
+      ];
+      const $box = document.getElementById('keymap'); if (!$box) return; $box.innerHTML = '';
+      for (const [act, name] of actions) {
+        const div = document.createElement('div'); div.className = 'key-item';
+        const lab = document.createElement('div'); lab.className = 'label'; lab.textContent = name;
+        const btn = document.createElement('div'); btn.className = 'bind'; btn.textContent = (Settings.keymap?.[act]) || DEFAULT_KEYMAP[act];
+        btn.addEventListener('click', ()=> this.startBinding(act, btn, name));
+        div.appendChild(lab); div.appendChild(btn); $box.appendChild(div);
+      }
+    }
+    /** 启动按键绑定流程 */
+    startBinding(action, btn, name) {
+      this.paused = true; this.$overlay.style.display = 'block'; this.$overlay.textContent = `设置按键：${name}（按任意键，Esc取消）`;
+      const handler = (e)=>{
+        e.preventDefault(); e.stopPropagation();
+        if (e.code === 'Escape') { this.$overlay.style.display='none'; this.paused=false; window.removeEventListener('keydown', handler, true); return; }
+        // 覆盖同键的其他动作
+        for (const k in Settings.keymap) if (Settings.keymap[k] === e.code) Settings.keymap[k] = null;
+        Settings.keymap[action] = e.code; btn.textContent = e.code; StorageManager.set(STORAGE_KEYS.settings, Settings);
+        this.$overlay.style.display='none'; this.paused=false; window.removeEventListener('keydown', handler, true);
+      };
+      window.addEventListener('keydown', handler, true);
+    }
+
+    /** 导出数据为 JSON 文件 */
+    exportData() {
+      const payload = {
+        v: VERSION,
+        ts: Date.now(),
+        settings: Settings,
+        records: StorageManager.get(STORAGE_KEYS.records, {}),
+        achievements: StorageManager.get(STORAGE_KEYS.achievements, {}),
+        save: StorageManager.get(STORAGE_KEYS.save, null),
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `tetris_data_${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
+      a.click(); URL.revokeObjectURL(a.href);
+    }
+    /** 导入 JSON 数据 */
+    importData(ev) {
+      const file = ev.target.files?.[0]; if (!file) return; const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const obj = JSON.parse(reader.result);
+          if (!obj || typeof obj !== 'object') throw new Error('JSON格式错误');
+          if (obj.settings) StorageManager.set(STORAGE_KEYS.settings, obj.settings);
+          if (obj.records) StorageManager.set(STORAGE_KEYS.records, obj.records);
+          if (obj.achievements) StorageManager.set(STORAGE_KEYS.achievements, obj.achievements);
+          if (obj.save !== undefined) StorageManager.set(STORAGE_KEYS.save, obj.save);
+          this.loadSettings(); this.refreshRecordsUI(); this.refreshAchievementsUI();
+          alert('导入成功');
+        } catch (e) { console.warn(e); alert('导入失败：'+e.message); }
+      };
+      reader.readAsText(file);
+    }
+
+    /** 导出键位 */
+    exportKeys() {
+      const blob = new Blob([JSON.stringify({ v: VERSION, keymap: Settings.keymap || DEFAULT_KEYMAP }, null, 2)], { type:'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'tetris_keymap.json'; a.click(); URL.revokeObjectURL(a.href);
+    }
+    /** 导入键位 */
+    importKeys(ev) {
+      const f = ev.target.files?.[0]; if (!f) return; const reader = new FileReader();
+      reader.onload = ()=>{ try { const obj = JSON.parse(reader.result); if (!obj.keymap) throw new Error('无keymap字段'); Settings.keymap = obj.keymap; StorageManager.set(STORAGE_KEYS.settings, Settings); this.buildKeymapUI(); alert('键位导入成功'); } catch(e){ alert('键位导入失败：'+e.message); } };
+      reader.readAsText(f);
+    }
+
+    /** 导出排行榜（所有模式） */
+    exportLeaderboard() {
+      const lb = StorageManager.get(STORAGE_KEYS.leaderboards, {});
+      const blob = new Blob([JSON.stringify({ v: VERSION, leaderboards: lb }, null, 2)], { type:'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'tetris_leaderboards.json'; a.click(); URL.revokeObjectURL(a.href);
+    }
+
+    /** 模式显示名称 */
+    modeName(mode) { return { classic: '经典', timed: '限时', challenge: '挑战', zen: '禅' }[mode] || '经典'; }
+
+    /** 重开 */
+    restart() {
+      this.board = new Board();
+      this.random = new BagRandomizer();
+      this.current = null; this.holdType = null; this.holdUsed = false; this.nextSpawn = false;
+      this.level = 1; this.lines = 0; this.score = 0; this.combo = 0; this.startTime = now(); this.elapsed = 0; this.bestTetrisTime = null;
+      this.energy = 0; this.skillCooldown = { bomb: 0, laser: 0, timestop: 0 };
+      this.dropInterval = Settings.gravityBase;
+      this.dropTimer = 0; this.lockTimer = 0; this.softDrop = false; this.paused = false; this.gameOver = false; this.timeStop = 0;
+      if (this.$overlay) { this.$overlay.style.display = 'none'; }
+      // 挑战模式：增加垃圾行
+      if (Settings.mode === 'challenge') this.board.addGarbage(6);
+      this.spawn();
+    }
+
+    /** 生成新方块 */
+    spawn() {
+      const type = this.random.next();
+      this.current = new Piece(type);
+      this.current.x = 3; this.current.y = 0; this.current.rot = 0;
+      this.holdUsed = false;
+      if (this.board.collides(this.current)) {
+        if (Settings.mode === 'zen') {
+          // 禅模式：尝试清除最顶行缓冲
+          this.board.grid.shift();
+          this.board.grid.unshift(new Array(COLS).fill(null));
+        } else {
+          this.setGameOver();
+        }
+      }
+    }
+
+    /** 进入游戏结束状态（统一入口） */
+    setGameOver() {
+      this.gameOver = true; AudioSys.sfxGameOver(); this.updateRecords();
+      this.updateLeaderboard();
+      if (this.$overlay) { this.$overlay.style.display = 'block'; this.$overlay.textContent = 'GAME OVER'; }
+    }
+
+    /** 处理用户动作（键盘与触屏） */
+    handleAction(act, down) {
+      if (down && (act==='pause')) { this.togglePause(); return; }
+      if (down && (act==='restart')) { this.restart(); return; }
+      if (this.paused || this.gameOver) return;
+      if (!this.current) return;
+      AudioSys.initIfNeeded();
+      switch (act) {
+        case 'left': this.tryMove(-1,0); break;
+        case 'right': this.tryMove(1,0); break;
+        case 'rot-l': this.tryRotate(-1); break;
+        case 'rot-r': this.tryRotate(1); break;
+        case 'rot-180': this.tryRotate180(); break;
+        case 'soft': this.softDrop = down; break;
+        case 'soft-step': if (down) { if (this.tryMove(0,1)) this.score += 1; } break;
+        case 'hard': this.hardDrop(); break;
+        case 'hold': this.hold(); break;
+        case 'skill1': this.trySkill('bomb'); break;
+        case 'skill2': this.trySkill('laser'); break;
+        case 'skill3': this.trySkill('timestop'); break;
+      }
+    }
+
+    /** 移动方块（成功则重置锁定计时） */
+    tryMove(dx, dy) {
+      if (!this.current) return false;
+      const p = this.current.clone(); p.x += dx; p.y += dy;
+      if (!this.board.collides(p)) { this.current = p; this.lockTimer = 0; AudioSys.sfxMove(); return true; }
+      return false;
+    }
+
+    /** 旋转（含 SRS 踢墙） */
+    tryRotate(dir) {
+      const p = this.current.clone(); p.rot = (p.rot + (dir>0?1:3)) % 4;
+      const type = p.type, kicks = (type==='I'? SRS_KICKS.I : (type==='O'? null : SRS_KICKS.JLSTZ));
+      const from = this.current.rot, to = p.rot;
+      const tests = (type==='O') ? [[0,0]] : (kicks[from]?.[to] || [[0,0]]);
+      for (const [kx,ky] of tests) {
+        const t = p.clone(); t.x += kx; t.y += ky;
+        if (!this.board.collides(t)) { this.current = t; this.lockTimer = 0; AudioSys.sfxRotate(); return true; }
+      }
+      return false;
+    }
+
+    /** 180° 旋转（非官方SRS，使用保守踢墙集合） */
+    tryRotate180() {
+      const p = this.current.clone(); p.rot = (p.rot + 2) % 4;
+      // 保守踢墙：原地、左右一格、上下各一格、左右两格（I件更宽松）
+      const tests = [[0,0],[1,0],[-1,0],[0,-1],[0,1],[2,0],[-2,0]];
+      const isI = p.type === 'I';
+      const extra = isI ? [[3,0],[-3,0],[2,-1],[-2,-1]] : [];
+      for (const [kx,ky] of tests.concat(extra)) {
+        const t = p.clone(); t.x += kx; t.y += ky;
+        if (!this.board.collides(t)) { this.current = t; this.lockTimer = 0; AudioSys.sfxRotate(); return true; }
+      }
+      return false;
+    }
+
+    /** 硬降：直接落到底，立即锁定并计分 */
+    hardDrop() {
+      if (!this.current) return;
+      const gy = this.board.ghostY(this.current);
+      const dist = gy - this.current.y;
+      // 拖影特效（按块中心生成）
+      const w = this.renderer.canvas.width, h = this.renderer.canvas.height;
+      const tile = Math.floor(Math.min(w / COLS, h / VISIBLE_ROWS));
+      const ox = Math.floor((w - tile*COLS)/2), oy = Math.floor((h - tile*VISIBLE_ROWS));
+      const color = this.colors[this.current.type];
+      this.current.forEachCell((x,y)=>{
+        const px = ox + x*tile + tile/2; const py0 = oy + (y-(ROWS - VISIBLE_ROWS))*tile + tile/2;
+        const py1 = oy + (gy - (ROWS - VISIBLE_ROWS))*tile + tile/2;
+        this.effects.addDropTrail(px, Math.min(py0,py1), Math.max(py0,py1), color);
+      });
+      this.current.y = gy; this.lockTimer = this.lockDelay + 1; // 立即锁
+      this.score += dist * 2; // 硬降每格+2分
+      AudioSys.sfxMove();
+    }
+
+    /** 暂存（每回合一次） */
+    hold() {
+      if (this.holdUsed || !this.current) return;
+      const cur = this.current.type;
+      if (this.holdType) {
+        this.current = new Piece(this.holdType); this.current.x=3; this.current.y=0; this.current.rot=0;
+        this.holdType = cur; this.holdUsed = true;
+      } else {
+        this.holdType = cur; this.spawn();
+      }
+    }
+
+    /** 技能尝试 */
+    trySkill(kind) {
+      const cdRem = this.skillCooldown[kind] || 0; if (cdRem > 0) return;
+      if (this.energy <= 0) return;
+      if (kind === 'timestop') {
+        this.timeStop = 3; // 3秒
+        this.skillCooldown[kind] = 3; this.energy--; AudioSys.sfxSkill();
+      } else if (kind === 'bomb') {
+        if (!this.current) return; const gy = this.board.ghostY(this.current);
+        // 以方块几何中心为炸点
+        const blocks = []; this.current.forEachCell((x,y)=> blocks.push({x,y}));
+        const avgx = Math.round(blocks.reduce((s,b)=> s+b.x,0)/blocks.length);
+        const avgy = Math.round(gy + blocks.reduce((s,b)=> s+(b.y-this.current.y),0)/blocks.length);
+        this.board.bombAt(avgx, avgy);
+        // 视觉：中心扩散环 + 爆裂粒子
+        const w = this.renderer.canvas.width, h = this.renderer.canvas.height;
+        const tile = Math.floor(Math.min(w / COLS, h / VISIBLE_ROWS));
+        const ox = Math.floor((w - tile*COLS)/2), oy = Math.floor((h - tile*VISIBLE_ROWS));
+        const px = ox + avgx*tile + tile/2; const py = oy + (avgy-(ROWS - VISIBLE_ROWS))*tile + tile/2;
+        this.effects.addRing(px, py, '#ffef99'); this.effects.addRing(px, py, '#ffd966');
+        this.effects.addBurst(px, py, '#ffff99', Settings.vfx==='high'?160:80);
+        this.skillCooldown[kind] = 3; this.energy--; AudioSys.sfxSkill();
+      } else if (kind === 'laser') {
+        if (!this.current) return; const gy = this.board.ghostY(this.current);
+        this.board.laserRow(gy);
+        // 视觉：左至右推进扫描
+        const w = this.renderer.canvas.width, h = this.renderer.canvas.height;
+        const tile = Math.floor(Math.min(w / COLS, h / VISIBLE_ROWS));
+        const oy = Math.floor((h - tile*VISIBLE_ROWS));
+        const ypx = oy + (gy - (ROWS - VISIBLE_ROWS))*tile + tile/2;
+        this.effects.addLaserScan(ypx);
+        this.skillCooldown[kind] = 3; this.energy--; AudioSys.sfxSkill();
+      }
+    }
+
+    /** 计分：根据消行数与连击 */
+    scoreForLines(n) { return [0, 100, 300, 500, 800][n] || 0; }
+
+    /** 主更新 */
+    update(dt) {
+      // 更新时间与冷却
+      this.elapsed = (now() - this.startTime)/1000;
+      for (const k in this.skillCooldown) this.skillCooldown[k] = Math.max(0, this.skillCooldown[k] - dt);
+
+      // BGM
+      AudioSys.update(dt);
+
+      if (this.paused || this.gameOver) return;
+
+      // 限时模式：时间耗尽结算
+      if (Settings.mode === 'timed') {
+        if (this.elapsed >= this.timeLimit) { this.setGameOver(); }
+      }
+
+      // 输入的连续处理（左右）
+      this.input.update(dt);
+      if (this.softDrop) this.dropTimer += dt * 1000 * 3; // 软降加速
+
+      // 时间暂停技能：冻结重力与锁定，但保留输入、HUD与特效
+      const frozen = this.timeStop > 0; if (frozen) this.timeStop -= dt;
+
+      // 下落与锁定
+      if (!frozen) {
+        this.dropTimer += dt * 1000;
+        const interval = this.dropInterval;
+        while (this.dropTimer >= interval) {
+          this.dropTimer -= interval;
+          // 尝试下落一格
+          const moved = this.tryMove(0,1);
+          if (moved) {
+            if (this.softDrop) this.score += 1; // 软降每格+1分
+          } else {
+            // 落不动，进入锁定计时
+            this.lockTimer += interval;
+            if (this.lockTimer >= this.lockDelay) this.lockDown();
+          }
+        }
+      }
+
+      // 清除动画结束检查
+      const clearedNow = this.board.finalizeClears();
+      if (clearedNow) this.afterLinesCleared(clearedNow);
+
+      // UI 刷新
+      this.updateHUD();
+    }
+
+    /** 锁定当前方块并处理行清除 */
+    lockDown() {
+      if (!this.current) return;
+      const color = this.colors[this.current.type];
+      this.board.lock(this.current, color); this.current = null; this.lockTimer = 0;
+      AudioSys.sfxLock();
+      const lines = this.board.clearLines();
+      if (lines > 0) {
+        // 粒子爆裂
+        const w = this.renderer.canvas.width, h = this.renderer.canvas.height;
+        this.effects.addBurst(w/2, h*0.65, '#ffffff', (Settings.vfx==='high'?160:(Settings.vfx==='low'?40:80)) * lines);
+        AudioSys.sfxClear(lines);
+        if (lines === 4) {
+          const t = this.elapsed; if (!this.bestTetrisTime || t < this.bestTetrisTime) this.bestTetrisTime = t;
+        }
+      } else {
+        // 无消除则连击重置
+        this.combo = 0;
+      }
+      // 下一块
+      this.spawn();
+    }
+
+    /** 行清除完成后（计分、升级、连击） */
+    afterLinesCleared(lines) {
+      const add = this.scoreForLines(lines);
+      this.score += add + (this.combo > 0 ? 50 * this.combo : 0);
+      this.lines += lines;
+      if (lines > 0) { this.combo++; this.effects.shake(3 + this.combo*0.8, 0.2); AudioSys.sfxCombo(this.combo); }
+      // 每10行加1能量
+      if (Math.floor((this.lines - lines)/10) < Math.floor(this.lines/10)) this.energy++;
+      // 升级（每10行）
+      const newLevel = Math.floor(this.lines/10) + 1;
+      if (newLevel > this.level) {
+        this.level = newLevel; this.dropInterval = Settings.gravityBase * Math.pow(0.92, this.level-1); AudioSys.sfxLevelUp(); this.effects.levelConfetti(this.renderer.canvas.width, this.renderer.canvas.height);
+      }
+    }
+
+    /** 更新 HUD 文本 */
+    updateHUD() {
+      this.$score.textContent = Math.floor(this.score);
+      this.$level.textContent = this.level;
+      this.$lines.textContent = this.lines;
+      const tleft = Settings.mode === 'timed' ? Math.max(0, Math.floor(this.timeLimit - this.elapsed)) : Math.floor(this.elapsed);
+      this.$time.textContent = formatTime(tleft);
+      this.$combo.textContent = this.combo;
+      this.$energy.textContent = this.energy;
+      // 能量高亮
+      const statEnergy = document.getElementById('stat-energy');
+      if (this.energy > 0) statEnergy.parentElement.classList.add('pulse'); else statEnergy.parentElement.classList.remove('pulse');
+      // 技能按钮状态与冷却显示
+      for (const btn of document.querySelectorAll('#skills .skill-btn, [data-skill="timestop"]')) {
+        const kind = btn.getAttribute('data-skill');
+        const cd = Math.max(0, this.skillCooldown[kind]||0);
+        const needEnergy = this.energy <= 0;
+        btn.classList.toggle('disabled', cd>0 || needEnergy);
+        const cdSpan = btn.querySelector('.cd'); if (cdSpan) cdSpan.textContent = cd>0 ? cd.toFixed(1)+'s' : (needEnergy? '能量不足' : '');
+      }
+    }
+
+    /** 暂停切换 */
+    togglePause() {
+      if (this.gameOver) return;
+      this.paused = !this.paused;
+      this.$overlay.style.display = this.paused ? 'block' : 'none';
+      this.$overlay.textContent = 'PAUSED';
+    }
+
+    /** 显示教程（简单提示） */
+    showTutorial(force=false) {
+      const $ov = document.getElementById('tutorial'); if (!$ov) return;
+      const steps = [
+        { t:'移动与旋转', b:'左右：A/D；旋转：Z/W（W为顺时针），180°：V；软降：S（持续加速）；硬降：空格' },
+        { t:'预览/HOLD/技能', b:'左侧可见下一个与下下个方块；HOLD：Shift/C；技能：1=炸弹，2=激光，3=时间暂停' },
+        { t:'目标与模式', b:'消除成行获取分数，连击可加成；每10行升级加速；试试限时/挑战/禅模式吧！' }
+      ];
+      let idx = 0; const $title = document.getElementById('tut-title'); const $body = document.getElementById('tut-body');
+      const apply = ()=>{ $title.textContent = steps[idx].t; $body.textContent = steps[idx].b; };
+      apply(); $ov.style.display = 'flex';
+      const close = ()=>{ $ov.style.display='none'; StorageManager.set('tetris_seen_tutorial_v1', true); };
+      document.getElementById('tut-skip').onclick = close;
+      document.getElementById('tut-next').onclick = ()=>{ if (idx < steps.length-1) { idx++; apply(); } else close(); };
+    }
+
+    /** 保存存档（快照） */
+    saveSnapshot(silent=false) {
+      try {
+        const snap = {
+          v: VERSION,
+          settings: Settings,
+          board: this.board.serialize(),
+          random: this.random.serialize(),
+          current: this.current ? { type: this.current.type, rot: this.current.rot, x: this.current.x, y: this.current.y } : null,
+          holdType: this.holdType, holdUsed: this.holdUsed,
+          level: this.level, lines: this.lines, score: this.score, combo: this.combo, energy: this.energy,
+          timers: { dropInterval: this.dropInterval, dropTimer: this.dropTimer, lockTimer: this.lockTimer },
+          time: { startTime: this.startTime, elapsed: this.elapsed },
+          mode: Settings.mode
+        };
+        StorageManager.set(STORAGE_KEYS.save, snap);
+        document.getElementById('btn-continue').style.display='block';
+        if (!silent) alert('已保存进度');
+      } catch (e) { console.warn('保存失败', e); if (!silent) alert('保存失败'); }
+    }
+
+    /** 读取存档 */
+    loadSnapshot() {
+      try {
+        const snap = StorageManager.get(STORAGE_KEYS.save, null);
+        if (!snap) { alert('没有存档'); return; }
+        Object.assign(Settings, snap.settings || {});
+        this.board = Board.from(snap.board);
+        this.random = BagRandomizer.from(snap.random);
+        this.current = snap.current ? Object.assign(new Piece(snap.current.type), snap.current) : null;
+        this.holdType = snap.holdType; this.holdUsed = snap.holdUsed;
+        this.level = snap.level; this.lines = snap.lines; this.score = snap.score; this.combo = snap.combo; this.energy = snap.energy;
+        this.dropInterval = snap.timers.dropInterval; this.dropTimer = snap.timers.dropTimer; this.lockTimer = snap.timers.lockTimer;
+        this.startTime = now() - (snap.time.elapsed*1000); this.elapsed = snap.time.elapsed;
+        Settings.mode = snap.mode; this.$modeBadge.textContent = this.modeName(Settings.mode);
+        this.paused = false; this.gameOver = false; this.timeStop = 0;
+        this.updateHUD(); alert('已载入存档');
+      } catch (e) { console.warn('读取失败', e); alert('读取失败'); }
+    }
+
+    /** 更新历史记录 */
+    updateRecords() {
+      const rec = StorageManager.get(STORAGE_KEYS.records, { bestScore: 0, bestLevel: 1, totalTime: 0, bestPerMode: {}, bestTetrisTime: null });
+      rec.bestScore = Math.max(rec.bestScore, Math.floor(this.score));
+      rec.bestLevel = Math.max(rec.bestLevel, this.level);
+      rec.totalTime += Math.floor(this.elapsed);
+      rec.bestPerMode[Settings.mode] = Math.max(rec.bestPerMode[Settings.mode]||0, Math.floor(this.score));
+      if (this.bestTetrisTime != null) {
+        if (rec.bestTetrisTime == null) rec.bestTetrisTime = this.bestTetrisTime;
+        else rec.bestTetrisTime = Math.min(rec.bestTetrisTime, this.bestTetrisTime);
+      }
+      StorageManager.set(STORAGE_KEYS.records, rec);
+      this.refreshRecordsUI();
+    }
+
+    /** 更新本地排行榜（Top 10，每模式独立） */
+    updateLeaderboard() {
+      const lb = StorageManager.get(STORAGE_KEYS.leaderboards, {});
+      const mode = Settings.mode;
+      const arr = lb[mode] || [];
+      arr.push({ score: Math.floor(this.score), level: this.level, lines: this.lines, time: Math.floor(this.elapsed), date: new Date().toISOString() });
+      arr.sort((a,b)=> b.score - a.score || b.level - a.level || a.time - b.time);
+      lb[mode] = arr.slice(0, 10);
+      StorageManager.set(STORAGE_KEYS.leaderboards, lb);
+      this.refreshLeaderboardUI();
+      // 排名提示
+      const rank = lb[mode].findIndex(e => e.score === Math.floor(this.score) && e.time === Math.floor(this.elapsed));
+      if (rank !== -1) Toaster.show(`进入${this.modeName(mode)}榜第${rank+1}名`, `分数${Math.floor(this.score)} 等级${this.level}`);
+    }
+
+    /** 刷新排行榜UI（当前模式） */
+    refreshLeaderboardUI() {
+      const $lb = document.getElementById('leaderboard'); if (!$lb) return;
+      const lb = StorageManager.get(STORAGE_KEYS.leaderboards, {}); const arr = lb[Settings.mode] || [];
+      $lb.innerHTML = arr.map((e,i)=> `<div class="lb-item"><div class="lb-rank">${i+1}</div><div>#${i+1} 分数${e.score} 等级${e.level} 行${e.lines} 时长${formatTime(e.time)}<br/><span style='color:var(--muted)'>${new Date(e.date).toLocaleString()}</span></div></div>`).join('');
+    }
+
+    /** 刷新历史记录UI */
+    refreshRecordsUI() {
+      const rec = StorageManager.get(STORAGE_KEYS.records, { bestScore: 0, bestLevel: 1, totalTime: 0, bestTetrisTime: null });
+      document.getElementById('rec-best-score').textContent = rec.bestScore || 0;
+      document.getElementById('rec-best-level').textContent = rec.bestLevel || 1;
+      document.getElementById('rec-total-time').textContent = formatTime(rec.totalTime || 0);
+      document.getElementById('rec-tetris-speed').textContent = rec.bestTetrisTime != null ? formatTime(rec.bestTetrisTime) : '-';
+    }
+
+    /** 成就定义与检测（带弹窗与时间） */
+    getAchData() {
+      const raw = StorageManager.get(STORAGE_KEYS.achievements, {
+        beginner: false, master20: false, tetris: false, combo5: false, skill9: false, zen10m: false
+      });
+      const a = {}; for (const [k,v] of Object.entries(raw)) a[k] = (typeof v === 'object') ? v : { ok: !!v, ts: null };
+      return a;
+    }
+    setAchData(a) { StorageManager.set(STORAGE_KEYS.achievements, a); }
+    refreshAchievementsUI() {
+      const a = this.getAchData();
+      const list = [
+        { key:'beginner', name:'初学者', desc:'首次消除行' },
+        { key:'master20', name:'方块达人', desc:'单局消除20+行' },
+        { key:'tetris', name:'霹雳无双', desc:'单次四消' },
+        { key:'combo5', name:'手速天王', desc:'连续5回合内均有消除' },
+        { key:'skill9', name:'技能大师', desc:'一局内成功释放9次技能' },
+        { key:'zen10m', name:'禅意满满', desc:'禅模式满10分钟' },
+      ];
+      const $list = document.getElementById('ach-list'); $list.innerHTML='';
+      for (const it of list) {
+        const st = a[it.key] || { ok:false, ts:null };
+        const div = document.createElement('div');
+        div.className = 'ach ' + (st.ok?'':'locked');
+        div.innerHTML = `<b>${it.name}</b><br/><span style=\"color:var(--muted)\">${it.desc}</span>`;
+        div.addEventListener('click', ()=>{
+          const when = st.ts ? new Date(st.ts).toLocaleString() : '未解锁';
+          alert(`${it.name}\n${it.desc}\n状态：${st.ok?'已解锁':'未解锁'}\n时间：${when}`);
+        });
+        $list.appendChild(div);
+      }
+    }
+    checkAchievements(linesCleared, usedSkill=false) {
+      const a = this.getAchData(); let changed = false; const unlock = (key, title)=>{ if (!a[key].ok) { a[key].ok=true; a[key].ts=Date.now(); changed=true; Toaster.show('成就解锁', title); } };
+      if (linesCleared>0 && !a.beginner.ok) unlock('beginner','初学者');
+      if (this.lines>=20 && !a.master20.ok) unlock('master20','方块达人');
+      if (linesCleared===4 && !a.tetris.ok) unlock('tetris','霹雳无双');
+      if (this.combo>=5 && !a.combo5.ok) unlock('combo5','手速天王');
+      if (usedSkill) { const cnt = (this._skillUseCount=(this._skillUseCount||0)+1); if (cnt>=9 && !a.skill9.ok) unlock('skill9','技能大师'); }
+      if (Settings.mode==='zen' && this.elapsed>=600 && !a.zen10m.ok) unlock('zen10m','禅意满满');
+      if (changed) { this.setAchData(a); this.refreshAchievementsUI(); }
+    }
+
+    /** 渲染 */
+    render() { this.renderer.render(this); }
+  }
+
+  // 全局游戏对象
+  let game = null;
+
+  /********************* 背景粒子 *************************/
+  class BackgroundParticles {
+    constructor(canvas) { this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.particles = []; this.level = 'medium'; this.color = 'rgba(255,255,255,0.5)'; this._resize(); window.addEventListener('resize', ()=> this._resize()); }
+    _resize(){ this.canvas.width = window.innerWidth; this.canvas.height = window.innerHeight; }
+    setTheme(theme) {
+      if (theme==='neon') this.color = 'rgba(0,229,255,0.5)';
+      else if (theme==='sakura') this.color = 'rgba(255,106,162,0.5)';
+      else if (theme==='cyber') this.color = 'rgba(0,255,133,0.5)';
+    }
+    setLevel(level){ this.level = level; if (level==='off') this.particles = []; }
+    update(dt){
+      if (this.level==='off') { this.clear(); return; }
+      // 生成
+      const target = { low: 20, medium: 40, high: 70 }[this.level] || 0;
+      while (this.particles.length < target) this._spawn();
+      const w=this.canvas.width,h=this.canvas.height; const ctx=this.ctx; this.clear();
+      ctx.fillStyle = this.color;
+      for (const p of this.particles) {
+        p.x += p.vx*dt; p.y += p.vy*dt; p.t += dt; if (p.x<0) p.x+=w; if (p.x>w) p.x-=w; if (p.y<0) p.y+=h; if (p.y>h) p.y-=h;
+        const a = 0.3 + 0.2*Math.sin(p.t*2);
+        ctx.globalAlpha = a; ctx.fillRect(p.x, p.y, p.s, p.s);
+      }
+      ctx.globalAlpha = 1;
+    }
+    _spawn(){ const w=this.canvas.width,h=this.canvas.height; this.particles.push({ x: Math.random()*w, y: Math.random()*h, vx: (Math.random()-0.5)*10, vy: (Math.random()-0.5)*6, s: 1+Math.random()*2, t: Math.random()*10 }); }
+    clear(){ this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height); }
+  }
+  let bgFX = null;
+
+  /********************* Toaster 与 FPS *************************/
+  class Toaster {
+    static show(title, desc, actionText=null, action=null) {
+      const box = document.getElementById('toasts'); if (!box) return;
+      const div = document.createElement('div'); div.className = 'toast';
+      div.innerHTML = `<b>${title}</b>${desc?`<div>${desc}</div>`:''}`;
+      if (actionText) { const btn = document.createElement('span'); btn.className='act'; btn.textContent=actionText; btn.onclick=()=>{ try{ action&&action(); }finally{ box.removeChild(div); } }; div.appendChild(btn); }
+      box.appendChild(div);
+      setTimeout(()=>{ if (div.parentElement===box) box.removeChild(div); }, 4000);
+    }
+  }
+  class FPSMeter {
+    constructor(el) { this.el = el; this.acc=0; this.frames=0; this.fps=60; this.lowTimer=0; }
+    update(dt) { this.acc+=dt; this.frames++; if (this.acc>=0.5){ this.fps=Math.round(this.frames/this.acc); this.acc=0; this.frames=0; if (this.el) this.el.textContent = `FPS: ${this.fps}`; }
+      if (!Settings.lowPower && this.fps < 45) { this.lowTimer += dt; if (this.lowTimer>5) { Toaster.show('检测到低FPS','是否开启低电量模式？','开启', ()=>{ const chk=document.getElementById('chk-lowpower'); if (chk && !chk.checked) { chk.checked = true; chk.dispatchEvent(new Event('change')); } }); this.lowTimer = 0; } } else { this.lowTimer = 0; } }
+  }
+  let fpsMeter = null;
+
+  /** 主循环（固定时间步长更新） */
+  (function mainLoop(){
+    let last = now();
+    function frame(){
+      const t = now();
+      let dt = (t - last)/1000; dt = Math.min(0.06, Math.max(0, dt)); last = t;
+      if (window.bgFX) bgFX.update(dt);
+      if (window.fpsMeter && Settings.showFPS) fpsMeter.update(dt);
+      if (game) {
+        // 特效与游戏更新
+        game.effects.update(dt);
+        game.update(dt);
+        game.render();
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  })();
+
+  /** 初始化 */
+  function init() {
+    game = new Game();
+    // 背景粒子
+    const bg = document.getElementById('bg'); if (bg) { bgFX = new BackgroundParticles(bg); bgFX.setTheme(Settings.theme); bgFX.setLevel(Settings.bgParticles); }
+    // FPS
+    fpsMeter = new FPSMeter(document.getElementById('fps')); document.getElementById('fps').style.display = Settings.showFPS ? 'block' : 'none';
+    // 自适应画布尺寸，避免裁剪
+    const resizeCanvas = ()=>{
+      const wrap = document.querySelector('.canvas-wrap');
+      const cvs = document.getElementById('game');
+      if (!wrap || !cvs) return;
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const maxW = Math.max(200, wrap.clientWidth - 2);
+      const maxH = Math.max(200, wrap.clientHeight - 2);
+      let w = Math.floor(Math.min(maxW, Math.floor(maxH/2)));
+      let h = w * 2;
+      if (h > maxH) { h = Math.floor(maxH); w = Math.floor(h/2); }
+      cvs.style.width = w + 'px';
+      cvs.style.height = h + 'px';
+      cvs.width = Math.floor(w * dpr);
+      cvs.height = Math.floor(h * dpr);
+    };
+    window.addEventListener('resize', resizeCanvas);
+    setTimeout(resizeCanvas, 0);
+    // 每次行清除完成后检查成就（hook 在 finalizeClears 后间接触发）
+    const origFinalize = game.board.finalizeClears.bind(game.board);
+    game.board.finalizeClears = function(){ const n = origFinalize(); if (n>0) game.checkAchievements(n, false); return n; };
+    // 技能使用成就计数 Hook
+    const origTrySkill = game.trySkill.bind(game);
+    game.trySkill = function(kind){ const before = { ...game.skillCooldown }; origTrySkill(kind); if ((before[kind]||0) === 0 && (game.skillCooldown[kind]||0)>0) game.checkAchievements(0, true); };
+  }
+
+  // 启动
+  init();
+  </script>
+</body>
+</html>
