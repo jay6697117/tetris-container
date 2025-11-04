@@ -1647,8 +1647,12 @@
     hardResetForMode() {
       try { StorageManager.del(STORAGE_KEYS.save); } catch(e){}
       const cont = document.getElementById('btn-continue'); if (cont) cont.style.display='none';
-      this.paused = false; this.gameOver = false; this.timeStop = 0; this.combo = 0;
+      this.paused = true; this.gameOver = false; this.timeStop = 0; this.combo = 0;
       this.restart();
+      if (this.$overlay) { 
+        this.$overlay.textContent = '按任意键开始'; 
+        this.$overlay.style.display = 'block'; 
+      }
       this.refreshLeaderboardUI();
     }
 
