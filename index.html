@@ -1953,7 +1953,6 @@
       const wrap = document.querySelector('.canvas-wrap');
       const cvs = document.getElementById('game');
       if (!wrap || !cvs) return;
-      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
       const maxW = Math.max(200, wrap.clientWidth - 2);
       const maxH = Math.max(200, wrap.clientHeight - 2);
       let w = Math.floor(Math.min(maxW, Math.floor(maxH/2)));
@@ -1961,8 +1960,9 @@
       if (h > maxH) { h = Math.floor(maxH); w = Math.floor(h/2); }
       cvs.style.width = w + 'px';
       cvs.style.height = h + 'px';
-      cvs.width = Math.floor(w * dpr);
-      cvs.height = Math.floor(h * dpr);
+      // 让绘制尺寸与CSS尺寸一致，避免比例不一致导致的裁剪
+      cvs.width = w;
+      cvs.height = h;
     };
     window.addEventListener('resize', resizeCanvas);
     setTimeout(resizeCanvas, 0);
