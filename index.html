@@ -97,8 +97,29 @@
 
     /* 左右栏在内容过长时可滚动，避免超出页面高度 */
     #left-panel, #right-panel {
-      overflow: auto;
+      overflow-y: auto;
+      overflow-x: hidden; /* 禁止横向滚动条 */
       min-height: 0; /* 允许在grid中收缩以启用内部滚动 */
+    }
+
+    /* 精致滚动条（玻璃拟态） */
+    #left-panel, #right-panel {
+      scrollbar-width: thin; /* Firefox */
+      scrollbar-color: rgba(255,255,255,0.25) transparent;
+    }
+    #left-panel::-webkit-scrollbar, #right-panel::-webkit-scrollbar {
+      width: 8px; height: 8px;
+    }
+    #left-panel::-webkit-scrollbar-track, #right-panel::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    #left-panel::-webkit-scrollbar-thumb, #right-panel::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, rgba(255,255,255,0.25), rgba(255,255,255,0.12));
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+    #left-panel::-webkit-scrollbar-thumb:hover, #right-panel::-webkit-scrollbar-thumb:hover {
+      background: linear-gradient(180deg, rgba(255,255,255,0.35), rgba(255,255,255,0.2));
     }
 
     .panel h2 {
@@ -233,9 +254,19 @@
     #skills .ctrl-btn { flex: 1 1 0; height: 40px; position: relative; }
     .skill-btn.disabled { opacity: 0.7; }
     .skill-btn.disabled .cd { opacity: 1; color: #fff; }
+
+    /* 预览与HOLD区域响应式布局，避免撑宽出现横向滚动 */
+    .preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+    .preview-item, .hold-item {
+      display: grid; place-items: center; box-sizing: border-box;
+      background: rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15);
+      border-radius: 12px; padding: 8px; width: 100%;
+    }
+    .preview-item canvas, .hold-item canvas { width: 100%; height: auto; max-height: 120px; }
     .lb { max-height: 200px; overflow: auto; padding-right: 4px; display: grid; gap: 6px; }
-    .lb-item { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: center; background: rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 6px 8px; font-size: 12px; }
+    .lb-item { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: center; background: rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 6px 8px; font-size: 12px; cursor: pointer; }
     .lb-rank { text-align: center; font-weight: 700; color: var(--accent); }
+    .lb-item.selected { outline: 2px solid var(--accent); background: rgba(0,0,0,0.25); }
     .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .key-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 6px 8px; }
     .key-item .label { font-size: 12px; color: var(--muted); }
@@ -280,17 +311,17 @@
       </div>
 
       <div class="row"><span class="tag">预览</span><span class="tag" id="mode-badge">经典</span></div>
-      <div class="row" style="gap:12px">
-        <div style="flex:1; display:grid; place-items:center; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15); border-radius:12px; padding:8px;">
+      <div class="row preview-grid">
+        <div class="preview-item">
           <canvas id="next1" width="120" height="120"></canvas>
         </div>
-        <div style="flex:1; display:grid; place-items:center; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15); border-radius:12px; padding:8px;">
+        <div class="preview-item">
           <canvas id="next2" width="120" height="120"></canvas>
         </div>
       </div>
       <div class="row"><span class="tag">暂存 HOLD</span></div>
       <div class="row" style="gap:12px">
-        <div style="flex:1; display:grid; place-items:center; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15); border-radius:12px; padding:8px;">
+        <div class="hold-item">
           <canvas id="hold" width="120" height="120"></canvas>
         </div>
       </div>
@@ -436,6 +467,16 @@
         <button class="ctrl-btn" id="btn-export-lb" style="width:100%">导出榜单(JSON)</button>
       </div>
       <div class="row">
+        <button class="ctrl-btn" id="btn-export-lb-item" style="width:100%">导出选中成绩(JSON)</button>
+      </div>
+      <div class="row">
+        <button class="ctrl-btn" id="btn-import-lb-item" style="width:100%">导入单条成绩(JSON)</button>
+      </div>
+      <h2>统计图</h2>
+      <div style="background: rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:8px;">
+        <canvas id="chart" width="280" height="120"></canvas>
+      </div>
+      <div class="row">
         <button class="ctrl-btn" id="btn-export" style="width:100%">导出数据(JSON)</button>
       </div>
       <div class="row">
@@ -480,6 +521,7 @@
   <input type="file" id="file-import" accept="application/json" style="display:none" />
   <input type="file" id="file-import-keys" accept="application/json" style="display:none" />
   <input type="file" id="file-import-lb" accept="application/json" style="display:none" />
+  <input type="file" id="file-import-lb-item" accept="application/json" style="display:none" />
   <div id="toasts"></div>
   <div id="fps">FPS: 60</div>
 
@@ -877,7 +919,7 @@
 
   class EffectsManager {
     /** 管理粒子、震屏等视觉效果 */
-    constructor() { this.particles = []; this.shakeT = 0; this.shakeAmp = 0; this.laserLines = []; this.rings = []; }
+    constructor() { this.particles = []; this.shakeT = 0; this.shakeAmp = 0; this.laserLines = []; this.rings = []; this.laserScans = []; this.heatwaves = []; }
     addBurst(x,y,color, count=40) {
       count = Math.max(1, Math.floor(count * (Settings.lowPower ? 0.5 : 1)));
       for (let i=0;i<count;i++) {
@@ -889,6 +931,8 @@
     addLaserLine(y) { this.laserLines.push({ y, t:0, life:0.25 }); }
     /** 炸弹扩散环：中心 (x,y) 位置绘制扩散圆环 */
     addRing(x,y,color='#ffffaa') { this.rings.push({ x,y, t:0, life:0.35, color }); }
+    /** 热浪：模拟热扰动的发光圈 */
+    addHeatwave(x,y) { this.heatwaves.push({ x,y, t:0, life:0.5 }); }
     levelConfetti(w,h) { // 升级彩屑
       const n = Settings.lowPower ? 25 : 60;
       for (let i=0;i<n;i++) this.particles.push(new Particle(Math.random()*w, -10, (Math.random()-0.5)*1.2, Math.random()*1.5+0.5, 1.4, `hsl(${randint(0,360)},80%,70%)`));
@@ -901,7 +945,11 @@
       // 激光线与扩散环的时序
       this.laserLines = this.laserLines.filter(l => { l.t += dt; return l.t < l.life; });
       this.rings = this.rings.filter(r => { r.t += dt; return r.t < r.life; });
-      if (this.laserScans) this.laserScans = this.laserScans.filter(s => { s.t += dt; return s.t < s.life; });
+      if (this.laserScans) this.laserScans = this.laserScans.filter(s => { s.t += dt; 
+        // 沿推进方向生成尾迹火花
+        if (Math.random()<0.6) this.particles.push(new Particle(Math.random()*s.x, s.y + (Math.random()-0.5)*4, 1+Math.random()*1.5, (Math.random()-0.5)*0.5, 0.25, 'rgba(180,230,255,0.9)'));
+        return s.t < s.life; });
+      this.heatwaves = this.heatwaves.filter(w => { w.t += dt; return w.t < w.life; });
     }
     getShakeOffset() {
       if (this.shakeT <= 0) return {x:0,y:0};
@@ -935,7 +983,7 @@
       if (this.laserScans && this.laserScans.length) {
         for (const s of this.laserScans) {
           const k = clamp(s.t/s.life, 0, 1);
-          const x = w * k;
+          const x = w * k; s.x = x; // 保存当前位置供尾迹使用
           const y = s.y; const hline = 6;
           const g = ctx.createLinearGradient(0, y, x, y);
           g.addColorStop(0, 'rgba(150,220,255,0.0)');
@@ -943,6 +991,16 @@
           g.addColorStop(1, 'rgba(200,240,255,0.9)');
           ctx.fillStyle = g; ctx.fillRect(0, y - hline/2, x, hline);
         }
+      }
+      // 热浪发光圈
+      for (const hw of this.heatwaves) {
+        const k = hw.t / hw.life; const r = lerp(8, 60, k); const a = 0.25*(1-k);
+        const rg = ctx.createRadialGradient(hw.x, hw.y, r*0.2, hw.x, hw.y, r);
+        rg.addColorStop(0, `rgba(255,255,200,${a})`);
+        rg.addColorStop(1, 'rgba(255,255,200,0)');
+        ctx.globalCompositeOperation = 'screen';
+        ctx.fillStyle = rg; ctx.fillRect(hw.x-r, hw.y-r, 2*r, 2*r);
+        ctx.globalCompositeOperation = 'source-over';
       }
     }
 
@@ -1234,6 +1292,7 @@
       // 模式与分数
       this.level = 1; this.lines = 0; this.score = 0; this.combo = 0; this.startTime = now(); this.elapsed = 0; this.timeLimit = 180; // 限时模式秒
       this.bestTetrisTime = null; // 最快四消时间
+      this.series = { acc: 0, points: [] }; // 统计序列
 
       // 技能
       this.energy = 0; // 技能能量（每10行 +1）
@@ -1254,6 +1313,7 @@
       this.initUIEvents();
 
       this.spawn();
+      this.updateChart && this.updateChart();
       this.refreshLeaderboardUI();
     }
 
@@ -1305,7 +1365,16 @@
     /** 设置与按钮事件绑定 */
     initUIEvents() {
       document.getElementById('sel-theme').addEventListener('change', (e)=> this.applyTheme(e.target.value));
-      document.getElementById('sel-mode').addEventListener('change', (e)=>{ Settings.mode = e.target.value; this.$modeBadge.textContent = this.modeName(Settings.mode); StorageManager.set(STORAGE_KEYS.settings, Settings); AudioSys.setModeWithFade(Settings.mode, Settings.bgmFadeSec); this.restart(); this.refreshLeaderboardUI(); });
+      document.getElementById('sel-mode').addEventListener('change', (e)=>{
+        const newMode = e.target.value;
+        if (Settings.mode === newMode) return;
+        Settings.mode = newMode;
+        this.$modeBadge.textContent = this.modeName(Settings.mode);
+        StorageManager.set(STORAGE_KEYS.settings, Settings);
+        AudioSys.setModeWithFade(Settings.mode, Settings.bgmFadeSec);
+        // 强制硬重开，清除进行中的存档按钮，重置统计
+        this.hardResetForMode();
+      });
       document.getElementById('sel-vfx').addEventListener('change', (e)=>{ Settings.vfx = e.target.value; StorageManager.set(STORAGE_KEYS.settings, Settings); });
       document.getElementById('sel-bg').addEventListener('change', (e)=>{ Settings.bgParticles = e.target.value; StorageManager.set(STORAGE_KEYS.settings, Settings); if (window.bgFX) bgFX.setLevel(Settings.bgParticles); });
       document.getElementById('range-sfx').addEventListener('input', (e)=>{ Settings.sfxVolume = parseFloat(e.target.value); StorageManager.set(STORAGE_KEYS.settings, Settings); AudioSys.initIfNeeded(); AudioSys.setVolumes(Settings.sfxVolume, Settings.bgmVolume); });
@@ -1355,6 +1424,9 @@
       }
       // 榜单导出
       document.getElementById('btn-export-lb').addEventListener('click', ()=> this.exportLeaderboard());
+      document.getElementById('btn-export-lb-item').addEventListener('click', ()=> this.exportLeaderboardItem());
+      document.getElementById('btn-import-lb-item').addEventListener('click', ()=> document.getElementById('file-import-lb-item').click());
+      document.getElementById('file-import-lb-item').addEventListener('change', (e)=> this.importLeaderboardItem(e));
       // 技能按钮
       for (const b of document.querySelectorAll('#skills .ctrl-btn, [data-skill="timestop"]')) b.addEventListener('click', ()=> this.trySkill(b.getAttribute('data-skill')));
 
@@ -1448,6 +1520,20 @@
       const blob = new Blob([JSON.stringify({ v: VERSION, leaderboards: lb }, null, 2)], { type:'application/json' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'tetris_leaderboards.json'; a.click(); URL.revokeObjectURL(a.href);
     }
+    /** 导出选中榜单项 */
+    exportLeaderboardItem() {
+      const idx = this.lbSelected; const lb = StorageManager.get(STORAGE_KEYS.leaderboards, {}); const arr = lb[Settings.mode] || [];
+      if (idx == null || idx < 0 || idx >= arr.length) { Toaster.show('未选择条目','点击某一条成绩后再导出'); return; }
+      const item = arr[idx];
+      const blob = new Blob([JSON.stringify({ v: VERSION, mode: Settings.mode, entry: item }, null, 2)], { type:'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `tetris_lb_${Settings.mode}_${idx+1}.json`; a.click(); URL.revokeObjectURL(a.href);
+    }
+    /** 导入单条榜单项 */
+    importLeaderboardItem(ev) {
+      const f = ev.target.files?.[0]; if (!f) return; const reader = new FileReader();
+      reader.onload = ()=>{ try { const obj = JSON.parse(reader.result); if (!obj.entry) throw new Error('无entry'); const lb = StorageManager.get(STORAGE_KEYS.leaderboards, {}); const mode = obj.mode || Settings.mode; const arr = lb[mode] || []; arr.push(obj.entry); arr.sort((a,b)=> b.score - a.score || b.level - a.level || a.time - b.time); lb[mode] = arr.slice(0,10); StorageManager.set(STORAGE_KEYS.leaderboards, lb); if (mode===Settings.mode) this.refreshLeaderboardUI(); Toaster.show('导入成功', `已加入${this.modeName(mode)}榜`); } catch(e){ Toaster.show('导入失败', e.message); } };
+      reader.readAsText(f);
+    }
 
     /** 模式显示名称 */
     modeName(mode) { return { classic: '经典', timed: '限时', challenge: '挑战', zen: '禅' }[mode] || '经典'; }
@@ -1457,14 +1543,23 @@
       this.board = new Board();
       this.random = new BagRandomizer();
       this.current = null; this.holdType = null; this.holdUsed = false; this.nextSpawn = false;
-      this.level = 1; this.lines = 0; this.score = 0; this.combo = 0; this.startTime = now(); this.elapsed = 0; this.bestTetrisTime = null;
+      this.level = 1; this.lines = 0; this.score = 0; this.combo = 0; this.startTime = now(); this.elapsed = 0; this.bestTetrisTime = null; this.series = { acc:0, points: [] };
       this.energy = 0; this.skillCooldown = { bomb: 0, laser: 0, timestop: 0 };
-      this.dropInterval = Settings.gravityBase;
+      this.dropInterval = Settings.gravityBase; this.timeLimit = 180;
       this.dropTimer = 0; this.lockTimer = 0; this.softDrop = false; this.paused = false; this.gameOver = false; this.timeStop = 0;
       if (this.$overlay) { this.$overlay.style.display = 'none'; }
       // 挑战模式：增加垃圾行
       if (Settings.mode === 'challenge') this.board.addGarbage(6);
       this.spawn();
+    }
+
+    /** 模式切换后的硬重开 */
+    hardResetForMode() {
+      try { StorageManager.del(STORAGE_KEYS.save); } catch(e){}
+      const cont = document.getElementById('btn-continue'); if (cont) cont.style.display='none';
+      this.paused = false; this.gameOver = false; this.timeStop = 0; this.combo = 0;
+      this.restart();
+      this.refreshLeaderboardUI();
     }
 
     /** 生成新方块 */
@@ -1600,7 +1695,7 @@
         const tile = Math.floor(Math.min(w / COLS, h / VISIBLE_ROWS));
         const ox = Math.floor((w - tile*COLS)/2), oy = Math.floor((h - tile*VISIBLE_ROWS));
         const px = ox + avgx*tile + tile/2; const py = oy + (avgy-(ROWS - VISIBLE_ROWS))*tile + tile/2;
-        this.effects.addRing(px, py, '#ffef99'); this.effects.addRing(px, py, '#ffd966');
+        this.effects.addRing(px, py, '#ffef99'); this.effects.addRing(px, py, '#ffd966'); this.effects.addHeatwave(px, py);
         this.effects.addBurst(px, py, '#ffff99', Settings.vfx==='high'?160:80);
         this.skillCooldown[kind] = 3; this.energy--; AudioSys.sfxSkill();
       } else if (kind === 'laser') {
@@ -1611,7 +1706,7 @@
         const tile = Math.floor(Math.min(w / COLS, h / VISIBLE_ROWS));
         const oy = Math.floor((h - tile*VISIBLE_ROWS));
         const ypx = oy + (gy - (ROWS - VISIBLE_ROWS))*tile + tile/2;
-        this.effects.addLaserScan(ypx);
+        this.effects.addLaserScan(ypx); this.effects.addHeatwave(this.renderer.canvas.width/2, ypx);
         this.skillCooldown[kind] = 3; this.energy--; AudioSys.sfxSkill();
       }
     }
@@ -1671,6 +1766,10 @@
           }
         }
       }
+
+      // 统计采样（每秒一次）
+      this.series.acc += dt;
+      if (this.series.acc >= 1) { this.series.acc -= 1; this.series.points.push({ t: Math.floor(this.elapsed), score: Math.floor(this.score), lines: this.lines }); this.updateChart && this.updateChart(); }
 
       // 清除动画结束检查
       const clearedNow = this.board.finalizeClears();
@@ -1740,6 +1839,29 @@
         btn.classList.toggle('ready', ready);
         const cdSpan = btn.querySelector('.cd'); if (cdSpan) cdSpan.textContent = cd>0 ? cd.toFixed(1)+'s' : '';
       }
+    }
+
+    /** 绘制统计图（分数/行数随时间） */
+    updateChart() {
+      const cv = document.getElementById('chart'); if (!cv) return; const ctx = cv.getContext('2d');
+      ctx.clearRect(0,0,cv.width,cv.height);
+      const data = this.series?.points || []; if (data.length < 2) return;
+      const w=cv.width, h=cv.height, pad=8;
+      const tmax = Math.max(1, data[data.length-1].t);
+      const smax = Math.max(1, ...data.map(p=>p.score));
+      const lmax = Math.max(1, ...data.map(p=>p.lines));
+      // 背景
+      ctx.fillStyle = 'rgba(255,255,255,0.03)'; ctx.fillRect(0,0,w,h);
+      // 网格
+      ctx.strokeStyle='rgba(255,255,255,0.06)'; ctx.lineWidth=1; for(let i=1;i<4;i++){ const y=pad+i*(h-2*pad)/4; ctx.beginPath(); ctx.moveTo(pad,y); ctx.lineTo(w-pad,y); ctx.stroke(); }
+      // 分数曲线
+      ctx.strokeStyle = 'rgba(0,229,255,0.9)'; ctx.lineWidth = 2; ctx.beginPath();
+      data.forEach((p,i)=>{ const x = pad + (w-2*pad)*(p.t/tmax); const y = h-pad - (h-2*pad)*(p.score/smax); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); });
+      ctx.stroke();
+      // 行数曲线
+      ctx.strokeStyle = 'rgba(255,170,80,0.9)'; ctx.lineWidth = 1.5; ctx.beginPath();
+      data.forEach((p,i)=>{ const x = pad + (w-2*pad)*(p.t/tmax); const y = h-pad - (h-2*pad)*(p.lines/lmax); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); });
+      ctx.stroke();
     }
 
     /** 暂停切换 */
@@ -1840,7 +1962,15 @@
     refreshLeaderboardUI() {
       const $lb = document.getElementById('leaderboard'); if (!$lb) return;
       const lb = StorageManager.get(STORAGE_KEYS.leaderboards, {}); const arr = lb[Settings.mode] || [];
-      $lb.innerHTML = arr.map((e,i)=> `<div class="lb-item"><div class="lb-rank">${i+1}</div><div>#${i+1} 分数${e.score} 等级${e.level} 行${e.lines} 时长${formatTime(e.time)}<br/><span style='color:var(--muted)'>${new Date(e.date).toLocaleString()}</span></div></div>`).join('');
+      $lb.innerHTML = arr.map((e,i)=> `<div class=\"lb-item\" data-idx=\"${i}\"><div class=\"lb-rank\">${i+1}</div><div>#${i+1} 分数${e.score} 等级${e.level} 行${e.lines} 时长${formatTime(e.time)}<br/><span style='color:var(--muted)'>${new Date(e.date).toLocaleString()}</span></div></div>`).join('');
+      this.lbSelected = Math.min(this.lbSelected||-1, arr.length-1);
+      for (const item of $lb.querySelectorAll('.lb-item')) {
+        item.addEventListener('click', ()=>{
+          for (const it of $lb.children) it.classList.remove('selected');
+          item.classList.add('selected');
+          this.lbSelected = parseInt(item.getAttribute('data-idx'));
+        });
+      }
     }
 
     /** 刷新历史记录UI */
