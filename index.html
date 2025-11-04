@@ -61,6 +61,79 @@
       --glass-bg: rgba(10, 15, 13, 0.35);
       --glass-stroke: rgba(255,255,255,0.15);
     }
+    /* Sunset 主题 */
+    body.theme-sunset {
+      --bg-grad-1: #ff6b6b;
+      --bg-grad-2: #feca57;
+      --bg-grad-3: #ee5a6f;
+      --accent: #ff9ff3;
+      --text: #fff5e4;
+      --muted: #ffe0c7;
+      --glass-bg: rgba(255, 255, 255, 0.18);
+      --glow: 0 0 18px rgba(255, 159, 243, 0.5);
+    }
+    /* Ocean 主题 */
+    body.theme-ocean {
+      --bg-grad-1: #0f4c75;
+      --bg-grad-2: #3282b8;
+      --bg-grad-3: #1b262c;
+      --accent: #4dd0e1;
+      --text: #e8f4f8;
+      --glow: 0 0 18px rgba(77, 208, 225, 0.55);
+      --glass-bg: rgba(255, 255, 255, 0.15);
+    }
+    /* Forest 主题 */
+    body.theme-forest {
+      --bg-grad-1: #1a4d2e;
+      --bg-grad-2: #4f8a6b;
+      --bg-grad-3: #0e2818;
+      --accent: #a8e6cf;
+      --text: #e8f8f5;
+      --glow: 0 0 16px rgba(168, 230, 207, 0.5);
+      --glass-bg: rgba(255, 255, 255, 0.12);
+    }
+    /* Purple Dream 主题 */
+    body.theme-purple {
+      --bg-grad-1: #3d0066;
+      --bg-grad-2: #6a0dad;
+      --bg-grad-3: #4b0082;
+      --accent: #da70d6;
+      --text: #f3e5ff;
+      --glow: 0 0 20px rgba(218, 112, 214, 0.6);
+      --glass-bg: rgba(255, 255, 255, 0.15);
+    }
+    /* Aurora 主题 */
+    body.theme-aurora {
+      --bg-grad-1: #1a1a2e;
+      --bg-grad-2: #16213e;
+      --bg-grad-3: #0f3460;
+      --accent: #a8dadc;
+      --text: #f1faee;
+      --glow: 0 0 18px rgba(168, 218, 220, 0.55);
+      --glass-bg: rgba(255, 255, 255, 0.13);
+    }
+    /* Lava 主题 */
+    body.theme-lava {
+      --bg-grad-1: #2d0a0a;
+      --bg-grad-2: #8b0000;
+      --bg-grad-3: #1a0000;
+      --accent: #ff4500;
+      --text: #ffe4e1;
+      --glow: 0 0 22px rgba(255, 69, 0, 0.6);
+      --glass-bg: rgba(139, 0, 0, 0.25);
+      --glass-stroke: rgba(255,255,255,0.2);
+    }
+    /* Mint 主题 */
+    body.theme-mint {
+      --bg-grad-1: #e8f5e9;
+      --bg-grad-2: #c8e6c9;
+      --bg-grad-3: #a5d6a7;
+      --accent: #66bb6a;
+      --text: #1b5e20;
+      --muted: #2e7d32;
+      --glass-bg: rgba(255, 255, 255, 0.35);
+      --glow: 0 0 16px rgba(102, 187, 106, 0.4);
+    }
 
     html, body {
       margin: 0;
@@ -229,9 +302,9 @@
     .ctrl-btn:active { transform: scale(0.98); background: rgba(255,255,255,0.12); }
 
     .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; }
-    .row label { font-size: 13px; color: var(--muted); }
+    .row label { font-size: 13px; color: var(--muted); white-space: nowrap; flex-shrink: 0; min-width: 80px; }
     .row select, .row input[type="range"], .row input[type="number"] {
-      width: 100%;
+      flex: 1;
       background: rgba(255,255,255,0.08);
       border: 1px solid rgba(255,255,255,0.18);
       color: var(--text);
@@ -371,9 +444,16 @@
       <div class="row">
         <label>主题</label>
         <select id="sel-theme">
-          <option value="neon">Neon</option>
-          <option value="sakura">Sakura</option>
-          <option value="cyber">Cyber</option>
+          <option value="neon">霓虹</option>
+          <option value="sakura">樱花</option>
+          <option value="cyber">赛博</option>
+          <option value="sunset">日落</option>
+          <option value="ocean">海洋</option>
+          <option value="forest">森林</option>
+          <option value="purple">紫梦</option>
+          <option value="aurora">极光</option>
+          <option value="lava">熔岩</option>
+          <option value="mint">薄荷</option>
         </select>
       </div>
       <div class="row">
@@ -1360,12 +1440,12 @@
     }
 
     /** 应用主题 */
-    applyTheme(name) { document.body.classList.remove('theme-neon','theme-sakura','theme-cyber'); document.body.classList.add(`theme-${name}`); Settings.theme = name; this.colors = { ...BASE_COLORS }; if (window.bgFX) bgFX.setTheme(name); StorageManager.set(STORAGE_KEYS.settings, Settings); }
+    applyTheme(name) { document.body.classList.remove('theme-neon','theme-sakura','theme-cyber','theme-sunset','theme-ocean','theme-forest','theme-purple','theme-aurora','theme-lava','theme-mint'); document.body.classList.add(`theme-${name}`); Settings.theme = name; this.colors = { ...BASE_COLORS }; if (window.bgFX) bgFX.setTheme(name); StorageManager.set(STORAGE_KEYS.settings, Settings); }
 
     /** 设置与按钮事件绑定 */
     initUIEvents() {
       document.getElementById('sel-theme').addEventListener('change', (e)=> this.applyTheme(e.target.value));
-      document.getElementById('sel-mode').addEventListener('change', (e)=>{
+      const onModeChange = (e)=>{
         const newMode = e.target.value;
         if (Settings.mode === newMode) return;
         Settings.mode = newMode;
@@ -1374,7 +1454,11 @@
         AudioSys.setModeWithFade(Settings.mode, Settings.bgmFadeSec);
         // 强制硬重开，清除进行中的存档按钮，重置统计
         this.hardResetForMode();
-      });
+        Toaster.show('模式已切换', `${this.modeName(Settings.mode)} 已重开`);
+      };
+      const selModeEl = document.getElementById('sel-mode');
+      selModeEl.addEventListener('change', onModeChange);
+      selModeEl.addEventListener('input', onModeChange); // 某些浏览器在选择时更早触发
       document.getElementById('sel-vfx').addEventListener('change', (e)=>{ Settings.vfx = e.target.value; StorageManager.set(STORAGE_KEYS.settings, Settings); });
       document.getElementById('sel-bg').addEventListener('change', (e)=>{ Settings.bgParticles = e.target.value; StorageManager.set(STORAGE_KEYS.settings, Settings); if (window.bgFX) bgFX.setLevel(Settings.bgParticles); });
       document.getElementById('range-sfx').addEventListener('input', (e)=>{ Settings.sfxVolume = parseFloat(e.target.value); StorageManager.set(STORAGE_KEYS.settings, Settings); AudioSys.initIfNeeded(); AudioSys.setVolumes(Settings.sfxVolume, Settings.bgmVolume); });
@@ -1545,12 +1629,18 @@
       this.current = null; this.holdType = null; this.holdUsed = false; this.nextSpawn = false;
       this.level = 1; this.lines = 0; this.score = 0; this.combo = 0; this.startTime = now(); this.elapsed = 0; this.bestTetrisTime = null; this.series = { acc:0, points: [] };
       this.energy = 0; this.skillCooldown = { bomb: 0, laser: 0, timestop: 0 };
-      this.dropInterval = Settings.gravityBase; this.timeLimit = 180;
+      this.dropInterval = Math.max(100, parseInt(Settings.gravityBase||1000)); this.timeLimit = 180;
       this.dropTimer = 0; this.lockTimer = 0; this.softDrop = false; this.paused = false; this.gameOver = false; this.timeStop = 0;
       if (this.$overlay) { this.$overlay.style.display = 'none'; }
       // 挑战模式：增加垃圾行
       if (Settings.mode === 'challenge') this.board.addGarbage(6);
       this.spawn();
+      this.ensureCurrentVisible();
+      // 让新局立即产生一次下落，避免看起来“未开始”
+      this.dropTimer = this.dropInterval;
+      // 立即刷新界面，确保用户能看到已重开
+      this.updateHUD();
+      this.render();
     }
 
     /** 模式切换后的硬重开 */
@@ -1568,6 +1658,7 @@
       this.current = new Piece(type);
       this.current.x = 3; this.current.y = 0; this.current.rot = 0;
       this.holdUsed = false;
+      this.ensureCurrentVisible();
       if (this.board.collides(this.current)) {
         if (Settings.mode === 'zen') {
           // 禅模式：尝试清除最顶行缓冲
@@ -1577,6 +1668,13 @@
           this.setGameOver();
         }
       }
+    }
+
+    /** 若当前方块在隐藏行内，将其下移到可视区域顶部，避免误判为“未开始” */
+    ensureCurrentVisible() {
+      if (!this.current) return;
+      const minVisY = ROWS - VISIBLE_ROWS; // 2
+      if (this.current.y < minVisY) this.current.y = minVisY;
     }
 
     /** 进入游戏结束状态（统一入口） */
